@@ -820,11 +820,6 @@ export default function StrategyTerminal() {
                     <label className="money-loader-stake">STAKE AMOUNT ({snapshot.currency})
                         <input type="number" min="0.35" step="0.01" value={stake} onChange={event => setStake(event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} />
                     </label>
-                    <div className="money-loader-parity">
-                        <div><small>LAST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? '—'}</strong></div>
-                        <div><small>LIVE PARITY</small><strong>{snapshot.latestParity || 'WAITING'}</strong></div>
-                        <div><small>NEXT CONTRACT</small><strong>{snapshot.selectedContractType || 'AUTO'}</strong></div>
-                    </div>
                     <div className="money-loader-buttons">
                         <button type="button" className="money-loader-start" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▶ START BOT</button>
                         <button type="button" className="money-loader-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
