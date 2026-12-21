@@ -1467,6 +1467,7 @@ export class StrategyBotSession {
         } else if (this.config?.maxDailyProfit !== undefined &&
             (this.riskNamespace === 'hybrid-even-odd' ? this.sessionNet : this.dailyNet) >= this.config.maxDailyProfit) {
             this.active = false;
+            this.scanner.stop(this.send);
             this.lastReason = 'CONGRATULATIONS! SESSION COMPLETE — your target profit has been reached. The bot is stopped; press Start Bot manually when you are ready for a new session.';
         } else if (this.strategyId === 'apex' && pnl < 0) {
             const nextStake = Math.min((this.config?.stake ?? 0.35) * Math.pow(2, this.apexRecoveryLevel), (this.balance ?? 0) / 25);
