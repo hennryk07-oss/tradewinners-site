@@ -51,6 +51,7 @@ export default function ClassicBotDashboard() {
   const [availableContracts, setAvailableContracts] = useState<string[]>([]);
   const [marketDirectionStatus, setMarketDirectionStatus] = useState('');
   const [liveIntelligence, setLiveIntelligence] = useState<{ digit: number | null; sampleSize: number; observedOver2Rate: number; analysisScore: number; currentRunLength: number; repeatedPairs: Array<{ pattern: string; count: number }>; repeatedTriples: Array<{ pattern: string; count: number }>; autoSelectedDigit: number | null; recentDigits: number[] } | null>(null);
+  const [strongestMarket, setStrongestMarket] = useState<{ symbol: string; score: number; observedRate: number; sampleSize: number } | null>(null);
   const [reconciling, setReconciling] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [currency, setCurrency] = useState('USD');
@@ -396,8 +397,44 @@ export default function ClassicBotDashboard() {
           if (market === symbolRef.current) {
             setLiveIntelligence({ ...snapshot, recentDigits: marketScannerRef.current.recentDigits(market, 24) });
           }
-          if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
-          if (market !== symbolRef.current || !availableMarketsRef.current.has(market)) return;
+
+          // Rank the ten markets only from fresh, real Deriv observations. A market
+          // must have 80+ ticks and at least 75% observed digits above barrier 2.
+          const rankedMarkets = MARKETS.map(candidate => {
+            const candidateSnapshot = marketScannerRef.current.snapshot(candidate);
+            const score = volatilityEngineRef.current.score({
+              symbol: candidate,
+              observedRate: candidateSnapshot.observedOver2Rate,
+              sampleSize: candidateSnapshot.sampleSize,
+              available: availableMarketsRef.current.has(candidate),
+              epoch: candidateSnapshot.epoch,
+            });
+            return score === null ? null : {
+              symbol: candidate, score,
+              observedRate: candidateSnapshot.observedOver2Rate,
+              sampleSize: candidateSnapshot.sampleSize,
+            };
+          }).filter((candidate): candidate is { symbol: string; score: number; observedRate: number; sampleSize: number } => candidate !== null)
+            .sort((a, b) => b.score - a.score || a.symbol.localeCompare(b.symbol));
+          const strongest = rankedMarkets[0] ?? null;
+          setStrongestMarket(current => {
+            if (!strongest) return current === null ? current : null;
+            return current && current.symbol === strongest.symbol && current.score === strongest.score &&
+              current.observedRate === strongest.observedRate && current.sampleSize === strongest.sampleSize
+              ? current : strongest;
+          });
+
+          if (runningRef.current && strongest && !uncertainRef.current && !activeContractRef.current &&
+              pendingBuyRef.current === null && symbolRef.current !== strongest.symbol) {
+            symbolRef.current = strongest.symbol;
+            setSymbol(strongest.symbol);
+            setMarketDirectionStatus('Weak index skipped · automatically selected strongest qualified index ' + strongest.symbol);
+          }
+
+          if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current ||
+              activeContractRef.current || pendingBuyRef.current !== null || !strongest) return;
+          // A fresh tick from a weaker market can never arm a proposal or purchase.
+          if (market !== strongest.symbol || market !== symbolRef.current || !availableMarketsRef.current.has(market)) return;
           const postLoss = postLossAnalysisRef.current;
           if (postLoss && postLoss.symbol === market) {
             const quotes = [...postLoss.quotes, price].slice(-3);
@@ -877,9 +914,10 @@ export default function ClassicBotDashboard() {
   </div>
   <div className="classic-bot__digit-strip"><small>RECENT LIVE DIGITS</small><div>{(liveIntelligence?.recentDigits ?? []).map((digit, index) => <i key={index}>{digit}</i>)}</div></div>
   <div className="classic-bot__pattern-summary"><span><b>REPEATED PAIRS</b> {liveIntelligence?.repeatedPairs.slice(0, 3).map(item => item.pattern + ' ×' + item.count).join(' · ') || 'Collecting observations'}</span><span><b>REPEATED TRIPLES</b> {liveIntelligence?.repeatedTriples.slice(0, 3).map(item => item.pattern + ' ×' + item.count).join(' · ') || 'Collecting observations'}</span></div>
-  <p>Recognition, fetching, repetition and auto-selection analytics run in the background. This panel is observational and does not change Lite Bot's existing trade rules or execution.</p>
+  <div className="classic-bot__strongest-market"><div><small>STRONGEST QUALIFIED INDEX · 10-MARKET SCAN</small><strong>{strongestMarket?.symbol ?? 'WAITING FOR STRONG LIVE DATA'}</strong></div><div><small>DIGIT STRENGTH</small><strong>{strongestMarket ? strongestMarket.score + '/100' : '—'}</strong></div><div><small>OBSERVED OVER 2</small><strong>{strongestMarket ? (strongestMarket.observedRate * 100).toFixed(1) + '%' : '—'}</strong></div><p>Weak or stale indices are skipped. Qualification requires at least 80 real ticks, a fresh Deriv feed, available Digit Over contracts and a 75%+ observed Over-2 rate. Only the strongest qualified index can arm an entry.</p></div>
+  <p>Real-tick fetching, digit recognition, repetition patterns (pairs, triples, alternating sequences and runs), digit picking, automatic market selection, the 5-second signal countdown and stale-signal checks run in the background. Existing Lite Bot contract and recovery execution rules remain unchanged.</p>
 </section>
-<label className="classic-bot__market-select">MARKET · SELECT VOLATILITY INDEX<select value={symbol} disabled={running||connecting||!!activeContractRef.current||pendingBuyRef.current!==null} onChange={e=>{setSymbol(e.target.value);setMarketDirectionStatus('');postLossAnalysisRef.current=null;}}>{MARKETS.map(market=><option key={market} value={market}>{market.replace('R_','Volatility ') + ' Index'}</option>)}</select><small>SIGNAL FOUND · Live volatility-index feed. Trading follows your selected market only.</small></label>
+<label className="classic-bot__market-select">MARKET · SELECTED / AUTO-STRONGEST WHEN RUNNING<select value={symbol} disabled={running||connecting||!!activeContractRef.current||pendingBuyRef.current!==null} onChange={e=>{setSymbol(e.target.value);setMarketDirectionStatus('');postLossAnalysisRef.current=null;}}>{MARKETS.map(market=><option key={market} value={market}>{market.replace('R_','Volatility ') + ' Index'}</option>)}</select><small>10 real Deriv indices scanned · weak indices skipped · strongest qualified index selected automatically while running.</small></label>
 <div className="classic-bot__signal"><div className="classic-bot__signal-heading"><span>SESSION RUNS</span><label>NUMBER OF RUNS<input aria-label="Number of runs" type="number" min="1" max="1000" step="1" value={maxTrades} disabled={controlsLocked} onChange={e=>setMaxTrades(e.target.value)}/></label><strong>{progress}/{maxTrades}</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/Math.max(1,Number(maxTrades)||15)*100)+'%'}}/></div><small>Enter your target number of runs here before pressing START. Lite Bot counts every settled trade.</small></div>
 {!activityView ? <section className="classic-bot__welcome"><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
 <div className="classic-bot__readout"><div><span>Market:</span><strong>{(lastTrade?.symbol || symbol).replace('R_','Volatility ')+' Index'}</strong></div><div><span>Prediction:</span><strong>{aiPrediction === null ? (running ? 'Searching...' : '—') : 'Digit ' + aiPrediction}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
