@@ -317,7 +317,12 @@ export default function StrategyTerminal() {
                     session.requestAccountSync();
                 } else {
                     const isolatedDigitBot = validId === 'diffx' || validId === 'apex' || validId === 'lite';
-                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: isolatedDigitBot ? 'seven7-' + validId : undefined, sharedFeed: isolatedDigitBot ? null : sharedMarketFeed });
+                    const moneyLoaderMarkets = ['R_10', 'R_25', 'R_50', 'R_75', 'R_100', '1HZ10V', '1HZ15V', '1HZ25V', '1HZ30V', '1HZ50V', '1HZ75V', '1HZ90V', '1HZ100V'];
+                    const isMoneyLoader = String(validId) === 'over2-under7';
+                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, {
+                        ...(isMoneyLoader ? { marketSymbols: moneyLoaderMarkets, autoSelectMarket: true, riskNamespace: 'hybrid-even-odd', sharedFeed: null } : {}),
+                        ...(!isMoneyLoader ? { riskNamespace: isolatedDigitBot ? 'seven7-' + validId : undefined, sharedFeed: isolatedDigitBot ? null : sharedMarketFeed } : {}),
+                    });
                     if (String(validId) === 'rise-fall') session.selectMarket(selectedMarket);
                     sessionRef.current = session;
                     session.setConnected(true);
@@ -820,11 +825,19 @@ export default function StrategyTerminal() {
                     <label className="money-loader-stake">STAKE AMOUNT ({snapshot.currency})
                         <input type="number" min="0.35" step="0.01" value={stake} onChange={event => setStake(event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} />
                     </label>
+                    <label className="money-loader-stake">TARGET PROFIT ({snapshot.currency})
+                        <input type="number" min="0.01" step="0.01" value={maxDailyProfit} onChange={event => setMaxDailyProfit(event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} placeholder="Optional session target" />
+                    </label>
+                    <label className="money-loader-martingale">
+                        <input type="checkbox" checked={martingaleEnabled} onChange={event => setMartingaleEnabled(event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} />
+                        <span>Martingale 1.5×</span>
+                    </label>
                     <div className="money-loader-buttons">
                         <button type="button" className="money-loader-start" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▶ START BOT</button>
                         <button type="button" className="money-loader-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
-                    {tradeOutcome && <div className={'money-loader-outcome ' + tradeOutcome.kind}><b>{tradeOutcome.kind === 'win' ? '✓ WIN' : tradeOutcome.kind === 'loss' ? '✕ LOSS' : 'DRAW'}</b><strong>{tradeOutcome.pnl > 0 ? '+' : ''}{tradeOutcome.pnl.toFixed(2)} {snapshot.currency}</strong></div>}
+                    {tradeOutcome && <div className={'money-loader-outcome ' + tradeOutcome.kind}><b>{tradeOutcome.kind === 'win' ? '🏆 WIN' : tradeOutcome.kind === 'loss' ? '✕ LOSS' : 'DRAW'}</b><strong>{tradeOutcome.pnl > 0 ? '+' : ''}{tradeOutcome.pnl.toFixed(2)} {snapshot.currency}</strong></div>}
+                    {snapshot.lastReason.startsWith('CONGRATULATIONS! SESSION COMPLETE') && <div className="money-loader-session-complete" role="status">🏆 CONGRATULATIONS! SESSION COMPLETE</div>}
                     <div className="money-loader-results" aria-label="Settled trade results">
                         <div><small>TRADES</small><strong>{snapshot.completedTrades}</strong></div>
                         <div><small>WINS</small><strong className="is-win">{snapshot.wins ?? 0}</strong></div>
@@ -834,9 +847,6 @@ export default function StrategyTerminal() {
                     <div className="money-loader-log">
                         <strong>BOT ACTIVITY LOG</strong>
                         <div className="money-loader-log-lines" role="log" aria-live="polite">
-                            <p>Money Loader ready.</p>
-                            <p>{snapshot.connected ? 'Connected to Deriv. Receiving live market ticks…' : 'Connect your Deriv account to begin.'}</p>
-                            <p>Live digit: {snapshot.latestDigit ?? 'waiting'} · {snapshot.latestParity || 'waiting for parity'}</p>
                             {snapshot.history.slice(0, 12).map(item => <p key={item.contractId} className={item.pnl >= 0 ? 'is-win' : 'is-loss'}>{item.pnl > 0 ? '✓ WIN' : item.pnl < 0 ? '✕ LOSS' : '• FLAT'} · {item.contractType} · {item.pnl > 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</p>)}
                         </div>
                     </div>
