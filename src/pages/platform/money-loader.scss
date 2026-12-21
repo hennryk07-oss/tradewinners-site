@@ -63,3 +63,8 @@
  .money-loader-header h1 { font-size:21px; }
  .money-loader-account { padding:10px; }
 }
+
+.money-loader-martingale { display:flex;align-items:center;gap:9px;margin:0 0 15px;padding:10px 12px;border:1px solid rgba(255,255,255,.18);border-radius:8px;background:rgba(55,8,75,.34);font-size:11px;font-weight:850;letter-spacing:.5px; }
+.money-loader-martingale input { width:18px;height:18px;accent-color:#19c96b; }
+.money-loader-martingale input:disabled { opacity:.55; }
+.money-loader-session-complete { margin:0 0 12px;padding:12px;border-radius:9px;background:rgba(25,201,107,.18);border:1px solid rgba(140,255,174,.55);color:#a6ffc2;text-align:center;font-size:13px;font-weight:950;letter-spacing:.5px; }
