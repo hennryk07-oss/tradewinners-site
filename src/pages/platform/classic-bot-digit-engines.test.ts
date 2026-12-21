@@ -1,4 +1,4 @@
-import { ClassicBotDigitEngines, DigitAutoSelectionEngine, DigitFetchingEngine, DigitFrequencyAnalyzer, Over2ProbabilityEngine, PayoutOptimizationEngine, RepetitionPatternsEngine, RiskProtectionEngine, SniperBarrierEngine, TimingEngine } from './classic-bot-digit-engines';
+import { ClassicBotDigitEngines, DigitAutoSelectionEngine, DigitFetchingEngine, DigitFrequencyAnalyzer, Over2ProbabilityEngine, PayoutOptimizationEngine, RepetitionPatternsEngine, RiskProtectionEngine, SniperBarrierEngine, TimingEngine, VolatilityIntelligenceEngine } from './classic-bot-digit-engines';
 const history=(count=100)=>Array.from({length:count},(_,index)=>({digit:[3,4,5,6,7,8,9][index%7],epoch:1_800_000_000+index}));
 describe('Classic Bot background analysis and protection engines',()=>{
  it('marks only fresh digit 1 as the Lite Bot entry trigger',()=>{
@@ -24,6 +24,16 @@ describe('Classic Bot background analysis and protection engines',()=>{
   expect(barrier.validate('DIGITUNDER',8)).toBe(false);
   expect(barrier.validate('DIGITUNDER',2)).toBe(false);
   expect(barrier.validate('DIGITOVER',5)).toBe(false);
+ });
+
+ it('rejects weak, stale, unavailable or under-sampled markets and scores only strong live observations',()=>{
+  const engine=new VolatilityIntelligenceEngine();
+  const now=1_800_000_000;
+  expect(engine.score({symbol:'R_10',observedRate:.74,sampleSize:100,available:true,epoch:now,nowSeconds:now})).toBeNull();
+  expect(engine.score({symbol:'R_10',observedRate:.82,sampleSize:79,available:true,epoch:now,nowSeconds:now})).toBeNull();
+  expect(engine.score({symbol:'R_10',observedRate:.82,sampleSize:100,available:false,epoch:now,nowSeconds:now})).toBeNull();
+  expect(engine.score({symbol:'R_10',observedRate:.82,sampleSize:100,available:true,epoch:now-6,nowSeconds:now})).toBeNull();
+  expect(engine.score({symbol:'R_10',observedRate:.82,sampleSize:100,available:true,epoch:now,nowSeconds:now})).toBe(76);
  });
  it('uses bounded timing, payout and risk guards',()=>{
   expect(new TimingEngine().isFresh(1_800_000_000,1_800_000_002)).toBe(true);
