@@ -10,6 +10,7 @@ const bots: Bot[] = [
  { title:'Lite Bot', eyebrow:'LIVE DERIV · DIGIT OVER 2', description:'Use the original Smart Trader AI scanner and live Deriv execution workspace with a fixed Digit 1 entry trigger, three-tick Digit Over 2 contract, and post-loss market-direction check.', href:'/lite-bot', guidePath:'/learn/lite-bot.html', accent:'mint', symbol:'L', tier:'FREE', priceUsd:null, features:['Entry digit 1 · DIGITOVER barrier 2 only','Three-tick contract duration','Post-loss 3-tick market-direction check · 13 indices'] },
  { title:'Flash AI', eyebrow:'UNDER 8 · DOUBLE 9 CONFIRMATION', description:'Flash AI waits for one live digit 9, confirms with the next consecutive live 9, then requests a one-tick Under 8 contract.', href:'/even-odd', guidePath:'/learn/flash-ai.html', accent:'blue', symbol:'ϟ', tier:'FREE', botKey:'flash-ai', priceUsd:null, features:['First live 9 arms confirmation','Second consecutive live 9 triggers Under 8','Fixed stake · one open contract'] },
  { title:'SARAH AI', eyebrow:'LIVE DERIV · AI-ASSISTED CALL / PUT', description:'Analyze genuine Deriv candles, review Sarah AI CALL/PUT signals, and place confirmed trades through your authenticated Demo or Real Deriv account.', href:'/sarah-ai', guidePath:'/learn/sarah-ai.html', accent:'mint', symbol:'✦', tier:'FREE', botKey:'sarah-ai', priceUsd:null, features:['Live Deriv market candles','AI-assisted CALL / PUT analysis','Confirmed Demo or Real account execution'] },
+ { title:'Candlestick AI', eyebrow:'LIVE DERIV · CANDLESTICK PRICE ACTION', description:'Explore real Deriv OHLC candles across multiple timeframes, with dedicated candlestick pattern intelligence and manual or automatic trading planned in staged releases.', href:'/candlestick-ai', guidePath:'/learn/candlestick-ai.html', accent:'blue', symbol:'C', tier:'FREE', botKey:'candlestick-ai', priceUsd:null, features:['Live Deriv candlestick chart','Multi-timeframe price action','Candlestick-only pattern analysis'] },
 ];
 
 const androidApkByBotKey: Record<string, string> = {
@@ -185,7 +186,7 @@ const Platform = () => {
   </aside>}
   <section className="s7-hero">
    <div className="s7-hero-decoration s7-hero-decoration--a">✦</div><div className="s7-hero-decoration s7-hero-decoration--b">✧</div><div className="s7-hero-decoration s7-hero-decoration--c">✦</div>
-   <div className="s7-hero-copy"><div className="s7-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE EDITION <span>🎄</span></div><p className="s7-eyebrow">WELCOME TO A NEW TRADING EXPERIENCE</p><h1>Trade Smarter.<br/><em>Move Faster.</em></h1><p className="s7-hero-subheading">Experience Intelligent Trading.</p><p className="s7-hero-description">Discover powerful trading bots, intelligent tools and a smarter trading experience — all in one platform.</p><div className="s7-hero-actions"><a href="#bots" className="s7-button s7-button--primary">Explore trading bots <b>↗</b></a></div><div className="s7-hero-stats"><div><b>04</b><span>DEDICATED WORKSPACES</span></div><div><b>01</b><span>SEVEN 7 PLATFORM</span></div><div><b>24/7</b><span>WORKSPACE ACCESS</span></div></div><div className="s7-hero-note"><i/> YOUR WORKSPACE. YOUR SETTINGS. YOUR CONTROL.</div></div>
+   <div className="s7-hero-copy"><div className="s7-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE EDITION <span>🎄</span></div><p className="s7-eyebrow">WELCOME TO A NEW TRADING EXPERIENCE</p><h1>Trade Smarter.<br/><em>Move Faster.</em></h1><p className="s7-hero-subheading">Experience Intelligent Trading.</p><p className="s7-hero-description">Discover powerful trading bots, intelligent tools and a smarter trading experience — all in one platform.</p><div className="s7-hero-actions"><a href="#bots" className="s7-button s7-button--primary">Explore trading bots <b>↗</b></a></div><div className="s7-hero-stats"><div><b>05</b><span>DEDICATED WORKSPACES</span></div><div><b>01</b><span>SEVEN 7 PLATFORM</span></div><div><b>24/7</b><span>WORKSPACE ACCESS</span></div></div><div className="s7-hero-note"><i/> YOUR WORKSPACE. YOUR SETTINGS. YOUR CONTROL.</div></div>
    <div className="s7-hero-footer"><span>SEVEN 7 · TRADEWINNERS</span><span>MADE FOR CLARITY. BUILT FOR CONTROL.</span></div>
   </section>
 
@@ -211,8 +212,8 @@ const Platform = () => {
 
   <section className="s7-benefits" aria-label="SEVEN 7 platform capabilities">
    <div className="s7-benefits-heading">
-    <p className="s7-eyebrow">ONE PLATFORM · FOUR WORKSPACES</p>
-    <h2>Four focused workspaces.<br/><em>Every bot has a purpose.</em></h2>
+    <p className="s7-eyebrow">ONE PLATFORM · FIVE WORKSPACES</p>
+    <h2>Five focused workspaces.<br/><em>Every bot has a purpose.</em></h2>
     <p>Explore dedicated trading workspaces from one clear homepage. Each bot keeps its own dashboard, settings and access controls.</p>
    </div>
    <div className="s7-benefit-list">
