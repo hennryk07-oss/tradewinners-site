@@ -414,7 +414,7 @@ export default function ClassicBotDashboard() {
               observedRate: candidateSnapshot.observedOver2Rate,
               sampleSize: candidateSnapshot.sampleSize,
             };
-          }).filter((candidate): candidate is { symbol: string; score: number; observedRate: number; sampleSize: number } => candidate !== null)
+          }).filter((candidate): candidate is NonNullable<typeof candidate> => candidate !== null)
             .sort((a, b) => b.score - a.score || a.symbol.localeCompare(b.symbol));
           const strongest = rankedMarkets[0] ?? null;
           setStrongestMarket(current => {
