@@ -15,6 +15,7 @@ type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId | 'sniper-direct' |
 type DerivCandle = { epoch: number; open: number; high: number; low: number; close: number };
 import './strategy-terminal.scss';
 import './bot-result-fade.scss';
+import './money-loader.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 
@@ -790,6 +791,58 @@ export default function StrategyTerminal() {
                     </aside>
                 </div>
                 <footer className="quantum-terminal__footer">SEVEN 7 · REAL DERIV MARKET DATA · BROKER-CONFIRMED EXECUTION · NO SIMULATED PRICES OR RESULTS</footer>
+            </main>
+        );
+    }
+
+    if (validId === 'over2-under7') {
+        return (
+            <main className="money-loader-screen">
+                <section className="money-loader-card" aria-label="Money Loader automated even odd bot">
+                    <header className="money-loader-header">
+                        <div className="money-loader-mark" aria-hidden="true">✦</div>
+                        <div><span>DERIV AUTOMATED TRADER</span><h1>Money Loader</h1><small>EVEN / ODD AUTO SWITCHER</small></div>
+                        <span className={snapshot.connected ? 'money-loader-live is-live' : 'money-loader-live'}><i />{snapshot.connected ? 'LIVE' : 'OFFLINE'}</span>
+                    </header>
+                    <div className="money-loader-account">
+                        <div><small>DERIV ACCOUNT</small><strong>{account ? account.account_id : 'Not connected'}</strong></div>
+                        <div><small>AVAILABLE BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2) + ' ' + snapshot.currency}</strong></div>
+                        <div className="money-loader-account-actions">
+                            <button type="button" className="money-loader-connect" onClick={authorizeAccount} disabled={connecting || (snapshot.connected && Boolean(account))}>
+                                {connecting ? 'CONNECTING…' : snapshot.connected && account ? 'CONNECTED ✓' : 'CONNECT DERIV'}
+                            </button>
+                            <div className="money-loader-modes">
+                                <button type="button" className={accountMode === 'demo' ? 'is-selected' : ''} onClick={() => changeAccountMode('demo')} disabled={connecting || snapshot.active}>DEMO</button>
+                                <button type="button" className={accountMode === 'real' ? 'is-selected' : ''} onClick={() => changeAccountMode('real')} disabled={connecting || snapshot.active}>REAL</button>
+                            </div>
+                        </div>
+                    </div>
+                    <label className="money-loader-stake">STAKE AMOUNT ({snapshot.currency})
+                        <input type="number" min="0.35" step="0.01" value={stake} onChange={event => setStake(event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} />
+                    </label>
+                    <div className="money-loader-parity">
+                        <div><small>LAST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? '—'}</strong></div>
+                        <div><small>LIVE PARITY</small><strong>{snapshot.latestParity || 'WAITING'}</strong></div>
+                        <div><small>NEXT CONTRACT</small><strong>{snapshot.selectedContractType || 'AUTO'}</strong></div>
+                    </div>
+                    <div className="money-loader-buttons">
+                        <button type="button" className="money-loader-start" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▶ START BOT</button>
+                        <button type="button" className="money-loader-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
+                    </div>
+                    <div className="money-loader-status"><span className={snapshot.active ? 'is-running' : ''}>{snapshot.active ? 'BOT RUNNING' : status}</span><small>{snapshot.lastReason}</small></div>
+                    {tradeOutcome && <div className={'money-loader-outcome ' + tradeOutcome.kind}><b>{tradeOutcome.kind === 'win' ? '✓ WIN' : tradeOutcome.kind === 'loss' ? '✕ LOSS' : 'DRAW'}</b><strong>{tradeOutcome.pnl > 0 ? '+' : ''}{tradeOutcome.pnl.toFixed(2)} {snapshot.currency}</strong></div>}
+                    <div className="money-loader-log">
+                        <strong>BOT ACTIVITY LOG</strong>
+                        <div className="money-loader-log-lines" role="log" aria-live="polite">
+                            <p>Money Loader ready.</p>
+                            <p>{snapshot.connected ? 'Connected to Deriv. Receiving live market ticks…' : 'Connect your Deriv account to begin.'}</p>
+                            <p>Live digit: {snapshot.latestDigit ?? 'waiting'} · {snapshot.latestParity || 'waiting for parity'}</p>
+                            {snapshot.history.slice(0, 12).map(item => <p key={item.contractId} className={item.pnl >= 0 ? 'is-win' : 'is-loss'}>{item.pnl > 0 ? '✓ WIN' : item.pnl < 0 ? '✕ LOSS' : '• FLAT'} · {item.contractType} · {item.pnl > 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</p>)}
+                            {snapshot.active && <p className="is-running">Scanning live ticks…</p>}
+                        </div>
+                    </div>
+                    <footer>REAL DERIV PRICES · BROKER-CONFIRMED SETTLEMENTS · TRADING INVOLVES RISK</footer>
+                </section>
             </main>
         );
     }
