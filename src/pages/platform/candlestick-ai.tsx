@@ -27,7 +27,7 @@ function CandleChart({ candles, loading }: { candles:Candle[]; loading:boolean }
  const visible = candles.slice(-90);
  const width=920, height=360, left=18, right=18, top=20, bottom=28;
  const values=visible.flatMap(c=>[c.high,c.low]);
- const min=Math.min(...values), max=Math.max(...values), spread=Math.max(max-min,Math.abs(max)*0.00001,0.000001);
+ const minValue=values.length?Math.min(...values):0, max=values.length?Math.max(...values):1, spread=Math.max(max-minValue,Math.abs(max)*0.00001,0.000001);
  const y=(price:number)=>top+(max-price)/spread*(height-top-bottom);
  const step=(width-left-right)/Math.max(visible.length,1);
  const bodyWidth=Math.max(3,Math.min(9,step*.62));
@@ -94,12 +94,12 @@ export default function CandlestickAI() {
     if(data.msg_type==='active_symbols'){
      setActiveMarkets((data.active_symbols||[]).map((item:any)=>item.symbol));
     }
-    if(data.msg_type==='history'&&Array.isArray(data.candles)){
+    if(data.msg_type==='history'&&Array.isArray(data.candles)&&data.echo_req?.ticks_history===selectedRef.current.symbol&&Number(data.echo_req?.granularity)===selectedRef.current.timeframe){
      const normalized=data.candles.map((c:any)=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})).filter((c:Candle)=>[c.epoch,c.open,c.high,c.low,c.close].every(Number.isFinite));
      candleRef.current=normalized;setCandles(normalized);setLoading(false);
      const latest=normalized[normalized.length-1];if(latest)setLastPrice(latest.close);
     }
-    if(data.msg_type==='tick'&&data.tick){
+    if(data.msg_type==='tick'&&data.tick&&(!data.echo_req?.ticks||data.echo_req.ticks===selectedRef.current.symbol)){
      const tick=data.tick;const quote=Number(tick.quote),epoch=Number(tick.epoch);
      if(!Number.isFinite(quote)||!Number.isFinite(epoch))return;
      setLastPrice(quote);setLastTickAt(epoch);
