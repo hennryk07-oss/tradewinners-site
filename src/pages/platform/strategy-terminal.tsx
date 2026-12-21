@@ -23,7 +23,7 @@ const legacyEngines: Record<'rise-fall', { number: string; name: string; subtitl
 };
 
 const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
-    'over2-under7': { number: '02', name: 'Hybrid AI Even / Odd Sniper', subtitle: 'Live digit scanner', contracts: 'DIGITEVEN ↔ DIGITODD', duration: '1 tick', detail: 'Replaces the previous Over 1 / Under 7 strategy with one-tick EVEN/ODD automation. The background engine processes live digits, evaluates both parity contracts against bounded chronological holdout evidence and fresh Deriv quotes, selects at most one qualifying contract, and stands aside when neither clears the conservative payout-adjusted edge.' },
+    'over2-under7': { number: '02', name: 'MONEY LOADER · EVEN / ODD AUTO-SWITCHER', subtitle: 'Live last-digit parity · automatic loss-side switch', contracts: 'DIGITEVEN ↔ DIGITODD', duration: '1 tick', detail: 'Uses genuine Deriv ticks and one-tick parity contracts. The selected side follows the live final digit; after a confirmed loss, the next entry switches to the opposite parity. No token field is required; account access uses secure Deriv authorization.' },
     'over5-under5': { number: '03', name: 'Over 5 / Under 5 Automated Pro', subtitle: 'Balanced digit barrier strategy', contracts: 'DIGITOVER 5 · DIGITUNDER 5', duration: '1 tick', detail: 'Evaluates Over 5 and Under 5 independently; equality with barrier 5 is not a win for either contract.' },
     'over3-under8': { number: '04', name: 'Over 3 / Under 8 Automated Scalper', subtitle: 'One-tick digit strategy', contracts: 'DIGITOVER 3 · DIGITUNDER 8', duration: '1 tick', detail: 'Requires Deriv contract availability, fresh quotes and conservative holdout evidence before a demo entry.' },
     'even-under7': { number: '06', name: 'Even / Under 7 AI Bot', subtitle: 'Parity and digit strategy', contracts: 'DIGITEVEN · DIGITUNDER 7', duration: '1 tick', detail: 'Compares parity and digit-under legs separately and selects only a leg that clears the proposal break-even gate.' },
@@ -171,7 +171,7 @@ const initialSnapshot: StrategyBotSnapshot = {
 export default function StrategyTerminal() {
     const { strategyId: routeStrategyId } = useParams();
     const [searchParams] = useSearchParams();
-    const pathBotId = (window.location.pathname.endsWith('/quantum-ai') || window.location.pathname.endsWith('/deriv-pattern-trader')) ? 'rise-fall' : window.location.pathname.endsWith('/diffx-bot') ? 'diffx' : window.location.pathname.endsWith('/apex-bot') ? 'apex' : window.location.pathname.endsWith('/lite-bot') ? 'lite' : undefined;
+    const pathBotId = (window.location.pathname.endsWith('/quantum-ai') || window.location.pathname.endsWith('/deriv-pattern-trader')) ? 'rise-fall' : window.location.pathname.endsWith('/diffx-bot') ? 'diffx' : window.location.pathname.endsWith('/apex-bot') ? 'apex' : window.location.pathname.endsWith('/lite-bot') ? 'lite' : window.location.pathname.endsWith('/money-loader') ? 'over2-under7' : undefined;
     const strategyId = routeStrategyId ?? (searchParams.get('bot') === 'hybrid' ? 'over2-under7' : pathBotId);
     const validId = strategyId && Object.prototype.hasOwnProperty.call(engines, strategyId)
         ? strategyId as TerminalStrategyId : null;
