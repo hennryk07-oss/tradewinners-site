@@ -243,6 +243,8 @@ export class StrategyBotSession {
     private parityRecoveryContract: 'DIGITEVEN' | 'DIGITODD' | null = null;
     private readonly sniperParity: boolean;
     private readonly autoSelectMarket: boolean;
+    /** Enables strict 30-tick majority gating only for the Money Loader parity scanner. */
+    private readonly moneyLoaderParity: boolean;
     private readonly riskNamespace: string;
     private lastSniperSignalKey: string | null = null;
     /** Prevent repeated quote requests against the same live Flash CALL/PUT tick. */
@@ -276,7 +278,7 @@ export class StrategyBotSession {
         accountType: 'demo' | 'real' = 'demo',
         parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH',
         sniperParity = false,
-        options: { marketSymbols?: string[]; loadHistory?: boolean; riskNamespace?: string; sharedFeed?: SharedMarketFeedClient | null; autoSelectMarket?: boolean } = {},
+        options: { marketSymbols?: string[]; loadHistory?: boolean; riskNamespace?: string; sharedFeed?: SharedMarketFeedClient | null; autoSelectMarket?: boolean; moneyLoaderParity?: boolean } = {},
     ) {
         this.strategyId = strategyId;
         this.accountId = accountId;
@@ -284,6 +286,7 @@ export class StrategyBotSession {
         this.parityContract = parityContract;
         this.sniperParity = sniperParity;
         this.autoSelectMarket = options.autoSelectMarket === true;
+        this.moneyLoaderParity = options.moneyLoaderParity === true;
         this.riskNamespace = options.riskNamespace || strategyId;
         this.onUpdate = onUpdate;
         this.restoreDailyResults();
@@ -764,7 +767,8 @@ export class StrategyBotSession {
     private tryRequestProposal(liveSymbol?: string): void {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract || this.pairedContracts.size) return;
         const parityLiveDigitBot = this.strategyId === 'parity' && this.riskNamespace === 'hybrid-even-odd';
-        const digitTriggerBot = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' || parityLiveDigitBot;
+        const moneyLoaderParityBot = this.strategyId === 'parity' && this.moneyLoaderParity;
+        const digitTriggerBot = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' || parityLiveDigitBot || moneyLoaderParityBot;
         if (digitTriggerBot && !liveSymbol) return;
         if ((this.sniperParity || this.strategyId === 'apex') && Date.now() < this.nextEntryAllowedAt) {
             this.phase = 'SCANNING';
@@ -779,7 +783,7 @@ export class StrategyBotSession {
         const allMarkets = this.scanner.snapshot();
         // Each of the 13 Money Loader markets is assessed independently. A market is
         // eligible only after a bounded 30-tick sample and a strict majority above 50%.
-        if (parityLiveDigitBot && liveSymbol) {
+        if (moneyLoaderParityBot && liveSymbol) {
             const parityWindow = this.scanner.getSamples(liveSymbol).slice(-60);
             if (parityWindow.length < 30) { this.phase = 'SCANNING'; this.lastReason = liveSymbol + ': collecting the minimum live parity sample; no weak signal will be traded.'; return; }
             const evenCount = parityWindow.reduce((count, sample) => count + (sample.digit % 2 === 0 ? 1 : 0), 0);
@@ -789,7 +793,7 @@ export class StrategyBotSession {
             this.selectedContractType = this.parityContract;
         }
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
-        const minimumSamples = parityLiveDigitBot ? 30 : this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 1 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        const minimumSamples = moneyLoaderParityBot ? 30 : parityLiveDigitBot || this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 1 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const requiredManualContract = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' ? (this.config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') : this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? 'PAIRED' : undefined;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && (!digitTriggerBot || item.symbol === liveSymbol) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
@@ -816,7 +820,7 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
-        if (parityLiveDigitBot) {
+        if (moneyLoaderParityBot) {
             // Run the shared background intelligence stack (digit recognition, repetition,
             // AI ranking and Sniper target analysis) on a capped sample. It is advisory;
             // the strict parity threshold and Deriv quote/risk checks remain authoritative.

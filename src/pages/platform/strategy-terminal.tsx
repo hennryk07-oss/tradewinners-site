@@ -320,7 +320,7 @@ export default function StrategyTerminal() {
                     const moneyLoaderMarkets = ['R_10', 'R_25', 'R_50', 'R_75', 'R_100', '1HZ10V', '1HZ15V', '1HZ25V', '1HZ30V', '1HZ50V', '1HZ75V', '1HZ90V', '1HZ100V'];
                     const isMoneyLoader = String(validId) === 'over2-under7';
                     const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, {
-                        ...(isMoneyLoader ? { marketSymbols: moneyLoaderMarkets, autoSelectMarket: true, riskNamespace: 'hybrid-even-odd', sharedFeed: null } : {}),
+                        ...(isMoneyLoader ? { marketSymbols: moneyLoaderMarkets, autoSelectMarket: true, moneyLoaderParity: true, riskNamespace: 'hybrid-even-odd', sharedFeed: null } : {}),
                         ...(!isMoneyLoader ? { riskNamespace: isolatedDigitBot ? 'seven7-' + validId : undefined, sharedFeed: isolatedDigitBot ? null : sharedMarketFeed } : {}),
                     });
                     if (String(validId) === 'rise-fall') session.selectMarket(selectedMarket);
