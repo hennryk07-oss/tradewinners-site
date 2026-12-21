@@ -834,9 +834,6 @@ export default function StrategyTerminal() {
                     <div className="money-loader-log">
                         <strong>BOT ACTIVITY LOG</strong>
                         <div className="money-loader-log-lines" role="log" aria-live="polite">
-                            <p>Money Loader ready.</p>
-                            <p>{snapshot.connected ? 'Connected to Deriv. Receiving live market ticks…' : 'Connect your Deriv account to begin.'}</p>
-                            <p>Live digit: {snapshot.latestDigit ?? 'waiting'} · {snapshot.latestParity || 'waiting for parity'}</p>
                             {snapshot.history.slice(0, 12).map(item => <p key={item.contractId} className={item.pnl >= 0 ? 'is-win' : 'is-loss'}>{item.pnl > 0 ? '✓ WIN' : item.pnl < 0 ? '✕ LOSS' : '• FLAT'} · {item.contractType} · {item.pnl > 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</p>)}
                         </div>
                     </div>
