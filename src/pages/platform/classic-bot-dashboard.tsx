@@ -424,7 +424,8 @@ export default function ClassicBotDashboard() {
               ? current : strongest;
           });
 
-          if (runningRef.current && strongest && !uncertainRef.current && !activeContractRef.current &&
+          const postLoss = postLossAnalysisRef.current;
+          if (runningRef.current && strongest && !postLoss && !uncertainRef.current && !activeContractRef.current &&
               pendingBuyRef.current === null && symbolRef.current !== strongest.symbol) {
             symbolRef.current = strongest.symbol;
             setSymbol(strongest.symbol);
@@ -432,11 +433,12 @@ export default function ClassicBotDashboard() {
           }
 
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current ||
-              activeContractRef.current || pendingBuyRef.current !== null || !strongest) return;
-          // A fresh tick from a weaker market can never arm a proposal or purchase.
-          if (market !== strongest.symbol || market !== symbolRef.current || !availableMarketsRef.current.has(market)) return;
-          const postLoss = postLossAnalysisRef.current;
-          if (postLoss && postLoss.symbol === market) {
+              activeContractRef.current || pendingBuyRef.current !== null) return;
+
+          // Finish the existing three-fresh-tick post-loss check on its original
+          // market before allowing automatic market rotation to resume.
+          if (postLoss) {
+            if (postLoss.symbol !== market) return;
             const quotes = [...postLoss.quotes, price].slice(-3);
             postLossAnalysisRef.current = { symbol: market, quotes };
             if (quotes.length < 3) {
@@ -454,6 +456,10 @@ export default function ClassicBotDashboard() {
             setMarketDirectionStatus('Post-loss 3-tick direction checked: ' + direction + ' · Over 2 only · waiting for digit 1');
             return;
           }
+
+          if (!strongest) return;
+          // A fresh tick from a weaker market can never arm a proposal or purchase.
+          if (market !== strongest.symbol || market !== symbolRef.current || !availableMarketsRef.current.has(market)) return;
           if (!entryRotationRef.current.accepts(digit) || !processedTick?.triggerReady) return;
           if (!countdownArmedRef.current) { beginSignalCountdown(); return; }
           clearSignalCountdown();
