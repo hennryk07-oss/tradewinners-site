@@ -98,22 +98,31 @@ export type MoneyLoaderMarketInput = {
     samples: TickSample[];
 };
 
-export function selectStrongestMoneyLoaderMarket(
-    markets: MoneyLoaderMarketInput[],
-    nowEpoch = Math.floor(Date.now() / 1000),
+export type RankedMoneyLoaderMarket = { symbol: string; signal: MoneyLoaderParitySignal };
+
+export function selectStrongestMoneyLoaderSignal(
+    candidates: RankedMoneyLoaderMarket[],
     requiredParity?: 'DIGITEVEN' | 'DIGITODD' | null,
-): { symbol: string; signal: MoneyLoaderParitySignal } | null {
-    const eligible = markets.flatMap(market => {
-        if (market.connection !== 'SUBSCRIBED' ||
-            !market.availableContracts.includes('DIGITEVEN') ||
-            !market.availableContracts.includes('DIGITODD')) return [];
-        const signal = evaluateMoneyLoaderParitySignal(market.samples, nowEpoch);
-        if (!signal || (requiredParity && signal.contractType !== requiredParity)) return [];
-        return [{ symbol: market.symbol, signal }];
-    });
+): RankedMoneyLoaderMarket | null {
+    const eligible = candidates.filter(item => !requiredParity || item.signal.contractType === requiredParity);
     eligible.sort((a, b) =>
         b.signal.score - a.signal.score ||
         b.signal.latestEpoch - a.signal.latestEpoch ||
         a.symbol.localeCompare(b.symbol));
     return eligible[0] ?? null;
+}
+
+export function selectStrongestMoneyLoaderMarket(
+    markets: MoneyLoaderMarketInput[],
+    nowEpoch = Math.floor(Date.now() / 1000),
+    requiredParity?: 'DIGITEVEN' | 'DIGITODD' | null,
+): RankedMoneyLoaderMarket | null {
+    const eligible = markets.flatMap(market => {
+        if (market.connection !== 'SUBSCRIBED' ||
+            !market.availableContracts.includes('DIGITEVEN') ||
+            !market.availableContracts.includes('DIGITODD')) return [];
+        const signal = evaluateMoneyLoaderParitySignal(market.samples, nowEpoch);
+        return signal ? [{ symbol: market.symbol, signal }] : [];
+    });
+    return selectStrongestMoneyLoaderSignal(eligible, requiredParity);
 }
