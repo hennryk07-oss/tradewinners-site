@@ -93,7 +93,7 @@ export class RepetitionPatternsEngine {
       .map(([pattern, count]) => ({ pattern, count }))
       .sort((a, b) => b.count - a.count || a.pattern.localeCompare(b.pattern));
     return {
-      recentDigitTwoCount: recent.filter(value => value === 1).length,
+      recentDigitTwoCount: recent.filter(value => value === 2).length,
       currentRunLength: run,
       repeatingPattern: alternating || repeatedPairs.length > 0 || repeatedTriples.length > 0,
       repeatedPairs,
@@ -183,11 +183,20 @@ export class TimingEngine {
   }
 }
 
-/** Selects only a market with sufficient recent observations and a descriptive Over-2 rate. */
+/** Ranks only fresh, well-sampled markets with a strong observed Over-2 distribution.
+ * This is a descriptive filter, not a promise or prediction of future outcomes.
+ */
+export const CLASSIC_BOT_MIN_STRONG_OVER2_RATE = 0.75;
+export const CLASSIC_BOT_MIN_STRONG_SAMPLE = 80;
+
 export class VolatilityIntelligenceEngine {
-  score(input: { symbol: string; observedRate: number; sampleSize: number; available: boolean }): number | null {
-    if (!input.available) return null;
-    return Math.round(input.observedRate * 100);
+  score(input: { symbol: string; observedRate: number; sampleSize: number; available: boolean; epoch: number | null; nowSeconds?: number }): number | null {
+    const now = input.nowSeconds ?? Date.now() / 1000;
+    const fresh = input.epoch !== null && Number.isFinite(input.epoch) && now - input.epoch >= -1 && now - input.epoch <= 5;
+    if (!input.available || !fresh || input.sampleSize < CLASSIC_BOT_MIN_STRONG_SAMPLE ||
+        !Number.isFinite(input.observedRate) || input.observedRate < CLASSIC_BOT_MIN_STRONG_OVER2_RATE) return null;
+    const sampleConfidence = Math.min(input.sampleSize / 200, 1);
+    return Math.round(input.observedRate * 80 + sampleConfidence * 20);
   }
 }
 
