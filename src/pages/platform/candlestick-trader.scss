@@ -1,0 +1,49 @@
+.candlestick-trader {
+    min-height: 100%;
+    padding: 28px;
+    color: #17251d;
+    background: #f5f8f6;
+    font-family: inherit;
+}
+.candlestick-trader__header, .candlestick-trader__connection, .candlestick-trader__chart-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+.candlestick-trader__header { margin-bottom: 24px; }
+.candlestick-trader__eyebrow { color: #16834a; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
+.candlestick-trader h1 { margin: 7px 0; font-size: clamp(25px, 4vw, 36px); }
+.candlestick-trader p { margin: 5px 0; color: #65736b; }
+.candlestick-trader__status { display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px; border-radius: 30px; background: #e8eeea; font-size: 11px; font-weight: 800; }
+.candlestick-trader__status span { width: 8px; height: 8px; border-radius: 50%; background: #8b9690; }
+.candlestick-trader__status--connected span { background: #16a05a; }
+.candlestick-trader__status--error span { background: #d44848; }
+.candlestick-trader__connection, .candlestick-trader__controls, .candlestick-trader__chart, .candlestick-trader__next {
+    margin-bottom: 16px; padding: 20px; border: 1px solid #e0e9e3; border-radius: 16px; background: #fff;
+}
+.candlestick-trader__connection small { display: block; margin-top: 9px; color: #77847c; }
+.candlestick-trader__actions { display: flex; gap: 8px; }
+.candlestick-trader button { min-height: 42px; padding: 0 17px; border: 0; border-radius: 9px; color: white; background: #13884b; font-weight: 750; cursor: pointer; }
+.candlestick-trader button.secondary { color: #33443a; background: #edf2ee; }
+.candlestick-trader button:disabled { opacity: .45; cursor: not-allowed; }
+.candlestick-trader__controls { display: flex; align-items: end; gap: 14px; flex-wrap: wrap; }
+.candlestick-trader__controls label { display: grid; gap: 7px; min-width: 190px; color: #56655c; font-size: 12px; font-weight: 700; }
+.candlestick-trader select { height: 42px; padding: 0 12px; border: 1px solid #dce5de; border-radius: 9px; background: white; color: #17251d; }
+.candlestick-trader__error { margin-bottom: 16px; padding: 12px 15px; border-radius: 10px; color: #8c2525; background: #fff0f0; }
+.candlestick-trader__chart-head { padding-bottom: 16px; border-bottom: 1px solid #edf1ee; }
+.candlestick-trader__chart-head div { display: grid; gap: 4px; }
+.candlestick-trader__chart-head span { color: #7a877f; font-size: 12px; }
+.candlestick-trader__candle-list { max-height: 460px; overflow: auto; }
+.candlestick-trader__candle { display: grid; grid-template-columns: 100px 24px repeat(4, minmax(75px, 1fr)); gap: 10px; padding: 10px 4px; border-bottom: 1px solid #f0f3f1; font-size: 12px; font-variant-numeric: tabular-nums; }
+.candlestick-trader__candle time { color: #7b8980; }
+.candlestick-trader__candle .up { color: #159653; }
+.candlestick-trader__candle .down { color: #d44a4a; }
+.candlestick-trader__empty { padding: 70px 20px; text-align: center; }
+.candlestick-trader__empty p { max-width: 560px; margin: 8px auto; }
+.candlestick-trader__next { border-left: 4px solid #168b4c; }
+@media (max-width: 650px) {
+    .candlestick-trader { padding: 16px; }
+    .candlestick-trader__header, .candlestick-trader__connection { align-items: flex-start; flex-direction: column; }
+    .candlestick-trader__candle { grid-template-columns: 80px 18px repeat(4, minmax(58px, 1fr)); gap: 5px; font-size: 10px; }
+}
