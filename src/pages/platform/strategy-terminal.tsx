@@ -824,8 +824,13 @@ export default function StrategyTerminal() {
                         <button type="button" className="money-loader-start" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▶ START BOT</button>
                         <button type="button" className="money-loader-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
-                    <div className="money-loader-status"><span className={snapshot.active ? 'is-running' : ''}>{snapshot.active ? 'BOT RUNNING' : status}</span><small>{snapshot.lastReason}</small></div>
                     {tradeOutcome && <div className={'money-loader-outcome ' + tradeOutcome.kind}><b>{tradeOutcome.kind === 'win' ? '✓ WIN' : tradeOutcome.kind === 'loss' ? '✕ LOSS' : 'DRAW'}</b><strong>{tradeOutcome.pnl > 0 ? '+' : ''}{tradeOutcome.pnl.toFixed(2)} {snapshot.currency}</strong></div>}
+                    <div className="money-loader-results" aria-label="Settled trade results">
+                        <div><small>TRADES</small><strong>{snapshot.completedTrades}</strong></div>
+                        <div><small>WINS</small><strong className="is-win">{snapshot.wins ?? 0}</strong></div>
+                        <div><small>LOSSES</small><strong className="is-loss">{snapshot.losses ?? 0}</strong></div>
+                        <div><small>SESSION P/L</small><strong className={snapshot.dailyNet >= 0 ? 'is-win' : 'is-loss'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</strong></div>
+                    </div>
                     <div className="money-loader-log">
                         <strong>BOT ACTIVITY LOG</strong>
                         <div className="money-loader-log-lines" role="log" aria-live="polite">
@@ -833,7 +838,6 @@ export default function StrategyTerminal() {
                             <p>{snapshot.connected ? 'Connected to Deriv. Receiving live market ticks…' : 'Connect your Deriv account to begin.'}</p>
                             <p>Live digit: {snapshot.latestDigit ?? 'waiting'} · {snapshot.latestParity || 'waiting for parity'}</p>
                             {snapshot.history.slice(0, 12).map(item => <p key={item.contractId} className={item.pnl >= 0 ? 'is-win' : 'is-loss'}>{item.pnl > 0 ? '✓ WIN' : item.pnl < 0 ? '✕ LOSS' : '• FLAT'} · {item.contractType} · {item.pnl > 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</p>)}
-                            {snapshot.active && <p className="is-running">Scanning live ticks…</p>}
                         </div>
                     </div>
                     <footer>REAL DERIV PRICES · BROKER-CONFIRMED SETTLEMENTS · TRADING INVOLVES RISK</footer>
