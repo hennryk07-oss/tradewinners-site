@@ -5,6 +5,7 @@ export type ProcessedDigitTick = {
   digit: number; epoch: number; fresh: boolean; triggerReady: boolean;
   recentDigitTwoCount: number; currentRunLength: number; repeatingPattern: boolean;
   repeatedPairs: Array<{ pattern: string; count: number }>;
+  repeatedTriples: Array<{ pattern: string; count: number }>;
   autoSelectedDigit: number | null; autoSelectionReason: string;
   over2ObservedProbability: number; sampleSize: number; analysisScore: number;
 };
@@ -17,9 +18,12 @@ export class DigitFetchingEngine {
   private latestEpoch: number | null = null;
   private history: number[] = [];
   seed(items: Array<{ digit: number; epoch: number }>): void {
-    const valid = items.filter(item => isValidLastDigit(item.digit) && Number.isSafeInteger(item.epoch) && item.epoch > 0).slice(-1000);
-    this.history = valid.map(item => item.digit);
-    this.latestEpoch = valid.length ? Math.max(...valid.map(item => item.epoch)) : null;
+    const byEpoch = new Map<number, number>();
+    items.filter(item => isValidLastDigit(item.digit) && Number.isSafeInteger(item.epoch) && item.epoch > 0)
+      .forEach(item => byEpoch.set(item.epoch, item.digit));
+    const valid = [...byEpoch.entries()].sort((a, b) => a[0] - b[0]).slice(-1000);
+    this.history = valid.map(([, digit]) => digit);
+    this.latestEpoch = valid.length ? valid[valid.length - 1][0] : null;
   }
   accept(digit: number, epoch: number): boolean {
     if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0 || epoch <= this.latestEpoch) return false;
@@ -60,8 +64,9 @@ export class RepetitionPatternsEngine {
     currentRunLength: number;
     repeatingPattern: boolean;
     repeatedPairs: Array<{ pattern: string; count: number }>;
+    repeatedTriples: Array<{ pattern: string; count: number }>;
   } {
-    if (!isValidLastDigit(digit)) return { recentDigitTwoCount: 0, currentRunLength: 0, repeatingPattern: false, repeatedPairs: [] };
+    if (!isValidLastDigit(digit)) return { recentDigitTwoCount: 0, currentRunLength: 0, repeatingPattern: false, repeatedPairs: [], repeatedTriples: [] };
     this.history.push(digit);
     if (this.history.length > 1000) this.history = this.history.slice(-1000);
     const recent = this.history.slice(-20);
@@ -70,19 +75,29 @@ export class RepetitionPatternsEngine {
     const tail = this.history.slice(-6);
     const alternating = tail.length === 6 && tail[0] === tail[2] && tail[2] === tail[4] && tail[1] === tail[3] && tail[3] === tail[5];
     const pairCounts = new Map<string, number>();
+    const tripleCounts = new Map<string, number>();
     for (let i = 1; i < recent.length; i++) {
       const key = String(recent[i - 1]) + String(recent[i]);
       pairCounts.set(key, (pairCounts.get(key) ?? 0) + 1);
+      if (i >= 2) {
+        const triple = String(recent[i - 2]) + key;
+        tripleCounts.set(triple, (tripleCounts.get(triple) ?? 0) + 1);
+      }
     }
     const repeatedPairs = [...pairCounts.entries()]
+      .filter(([, count]) => count > 1)
+      .map(([pattern, count]) => ({ pattern, count }))
+      .sort((a, b) => b.count - a.count || a.pattern.localeCompare(b.pattern));
+    const repeatedTriples = [...tripleCounts.entries()]
       .filter(([, count]) => count > 1)
       .map(([pattern, count]) => ({ pattern, count }))
       .sort((a, b) => b.count - a.count || a.pattern.localeCompare(b.pattern));
     return {
       recentDigitTwoCount: recent.filter(value => value === 1).length,
       currentRunLength: run,
-      repeatingPattern: alternating || repeatedPairs.length > 0,
+      repeatingPattern: alternating || repeatedPairs.length > 0 || repeatedTriples.length > 0,
       repeatedPairs,
+      repeatedTriples,
     };
   }
   seed(history: number[]): void { this.history = history.filter(isValidLastDigit).slice(-1000); }
@@ -98,8 +113,19 @@ export class DigitDetectionEngine {
   reset(): void { this.lastTriggerEpoch = null; }
 }
 
+/** Policy-constrained picker: evaluates live digits but may only select digit 1 for Over 2. */
 export class DigitPickerAlgorithmsEngine {
-  pick(digit: number): 2 | null { return isOver2TriggerDigit(digit) ? CLASSIC_BOT_BARRIER : null; }
+  private readonly allowedEntryDigits = new Set<number>([1]);
+  pick(digit: number): 2 | null {
+    return isValidLastDigit(digit) && this.allowedEntryDigits.has(digit) && isOver2TriggerDigit(digit)
+      ? CLASSIC_BOT_BARRIER
+      : null;
+  }
+  explain(digit: number): string {
+    return this.pick(digit) === CLASSIC_BOT_BARRIER
+      ? 'Live digit 1 matches the configured Over 2 entry policy.'
+      : 'No entry selected: current digit is outside the configured Over 2 entry policy.';
+  }
 }
 
 /** Selects only the current live policy digit. It never predicts a future digit. */
@@ -121,7 +147,7 @@ export class DigitAutoSelectionEngine {
 
 export class DigitProcessorEngine {
   process(digit: number, epoch: number, fresh: boolean, detected: boolean,
-    pattern: { recentDigitTwoCount: number; currentRunLength: number; repeatingPattern: boolean; repeatedPairs: Array<{ pattern: string; count: number }> },
+    pattern: { recentDigitTwoCount: number; currentRunLength: number; repeatingPattern: boolean; repeatedPairs: Array<{ pattern: string; count: number }>; repeatedTriples: Array<{ pattern: string; count: number }> },
     probability: { eligible: boolean; observedRate: number }): ProcessedDigitTick | null {
     if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch)) return null;
     const picked = new DigitPickerAlgorithmsEngine().pick(digit);
@@ -129,7 +155,7 @@ export class DigitProcessorEngine {
     return {
       digit, epoch, fresh, triggerReady: fresh && detected && picked === CLASSIC_BOT_BARRIER && probability.eligible,
       recentDigitTwoCount: pattern.recentDigitTwoCount, currentRunLength: pattern.currentRunLength,
-      repeatingPattern: pattern.repeatingPattern, repeatedPairs: pattern.repeatedPairs,
+      repeatingPattern: pattern.repeatingPattern, repeatedPairs: pattern.repeatedPairs, repeatedTriples: pattern.repeatedTriples,
       autoSelectedDigit: null, autoSelectionReason: 'Awaiting automatic digit selection.',
       over2ObservedProbability: probability.observedRate, sampleSize: 0, analysisScore,
     };
@@ -213,7 +239,7 @@ export class ClassicBotDigitEngines {
     const history = this.fetching.snapshot();
     const frequency = this.frequency.analyze(history, 100);
     const probability = this.probability.evaluate(frequency);
-    const pattern = fresh ? this.patterns.observe(digit) : { recentDigitTwoCount: 0, currentRunLength: 0, repeatingPattern: false, repeatedPairs: [] };
+    const pattern = fresh ? this.patterns.observe(digit) : { recentDigitTwoCount: 0, currentRunLength: 0, repeatingPattern: false, repeatedPairs: [], repeatedTriples: [] };
     const detected = this.detection.detect(digit, epoch, fresh);
     const processed = this.processor.process(digit, epoch, fresh, detected, pattern, probability);
     if (!processed) return null;
