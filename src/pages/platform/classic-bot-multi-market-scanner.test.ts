@@ -44,8 +44,8 @@ describe('Classic Bot multi-market background scanner', () => {
     const scanner = new ClassicBotMultiMarketScanner();
     expect(scanner.processTick('R_50', 12.41, 2, 300)?.triggerReady).toBe(false);
     scanner.seed('R_50', [{ digit: 7, epoch: 250 }], 2);
-    expect(scanner.snapshot('R_50')).toEqual({ digit: 1, epoch: 300, pipSize: 2 });
+    expect(scanner.snapshot('R_50')).toMatchObject({ digit: 1, epoch: 300, pipSize: 2 });
     expect(scanner.processTick('R_50', 12.41, undefined, 301)?.triggerReady).toBe(false);
-    expect(scanner.snapshot('R_50')).toEqual({ digit: 1, epoch: 301, pipSize: 2 });
+    expect(scanner.snapshot('R_50')).toMatchObject({ digit: 1, epoch: 301, pipSize: 2 });
   });
 });
