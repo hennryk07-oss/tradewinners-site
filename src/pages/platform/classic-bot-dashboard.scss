@@ -99,3 +99,24 @@
 .classic-bot__market-select small{font-weight:800;color:#07856a}
 .classic-bot__signal-heading label{font-size:11px}
 .classic-bot__signal-heading input{font-family:Georgia,'Times New Roman',serif;font-style:italic}
+
+
+/* Live background intelligence telemetry; display-only and isolated from execution policy. */
+.classic-bot__intelligence{margin:0 28px 18px;padding:16px;border:1px solid #dce9e5;border-radius:13px;background:linear-gradient(145deg,#fbfffd,#f3faf7);color:#24483f}
+.classic-bot__intelligence>header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.classic-bot__intelligence>header>div{display:flex;flex-direction:column;gap:4px}
+.classic-bot__intelligence>header strong{font:900 11px Georgia,serif;letter-spacing:.09em;color:#126b53}
+.classic-bot__intelligence>header small{font:italic 10px Georgia,serif;color:#71877f}
+.classic-bot__intelligence-live{font-size:9px;font-weight:900;letter-spacing:.08em;color:#078b68;white-space:nowrap}
+.classic-bot__intelligence-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.classic-bot__intelligence-grid>div{min-width:0;padding:10px;border:1px solid #e3eee9;border-radius:9px;background:#fff;display:flex;flex-direction:column;gap:5px}
+.classic-bot__intelligence-grid small,.classic-bot__digit-strip>small{font-size:8px;font-weight:900;letter-spacing:.06em;color:#82958d}
+.classic-bot__intelligence-grid strong{font-size:17px;color:#17694f;overflow-wrap:anywhere}
+.classic-bot__digit-strip{margin-top:13px;display:flex;flex-direction:column;gap:8px}
+.classic-bot__digit-strip>div{display:flex;flex-wrap:wrap;gap:5px}
+.classic-bot__digit-strip i{width:24px;height:26px;border-radius:6px;background:#e4f3ed;display:grid;place-items:center;color:#17694f;font-style:normal;font-size:11px;font-weight:900}
+.classic-bot__pattern-summary{margin-top:12px;display:grid;gap:7px}
+.classic-bot__pattern-summary span{font-size:9px;line-height:1.5;color:#61776e;overflow-wrap:anywhere}
+.classic-bot__pattern-summary b{display:block;margin-bottom:2px;color:#17694f;font-size:8px;letter-spacing:.06em}
+.classic-bot__intelligence>p{margin:12px 0 0;color:#84958e;font-size:9px;line-height:1.5}
+@media(max-width:520px){.classic-bot__intelligence{margin:0 15px 15px;padding:12px}.classic-bot__intelligence-grid{gap:6px}.classic-bot__intelligence-grid>div{padding:8px}.classic-bot__intelligence-grid strong{font-size:15px}}
