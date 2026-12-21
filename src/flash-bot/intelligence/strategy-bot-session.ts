@@ -557,7 +557,7 @@ export class StrategyBotSession {
         }
         // Historical, discovery and contract-availability responses never authorize an entry.
         if (data.msg_type === 'tick' && scan !== null && this.active) this.tryRequestProposal(
-            this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' || (this.strategyId === 'parity' && this.riskNamespace === 'hybrid-even-odd')
+            this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' || (this.strategyId === 'parity' && (this.riskNamespace === 'hybrid-even-odd' || this.sniperParity))
                 ? String(data.tick?.symbol ?? '') : undefined);
 
         if (data.error && this.pending) {
@@ -768,7 +768,7 @@ export class StrategyBotSession {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract || this.pairedContracts.size) return;
         const parityLiveDigitBot = this.strategyId === 'parity' && this.riskNamespace === 'hybrid-even-odd';
         const moneyLoaderParityBot = this.strategyId === 'parity' && this.moneyLoaderParity;
-        const digitTriggerBot = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' || parityLiveDigitBot || moneyLoaderParityBot;
+        const digitTriggerBot = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' || parityLiveDigitBot || moneyLoaderParityBot || (this.strategyId === 'parity' && this.sniperParity);
         if (digitTriggerBot && !liveSymbol) return;
         if ((this.sniperParity || this.strategyId === 'apex') && Date.now() < this.nextEntryAllowedAt) {
             this.phase = 'SCANNING';
