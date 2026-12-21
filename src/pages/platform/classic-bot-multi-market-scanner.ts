@@ -16,12 +16,20 @@ type MarketState = {
   pipSize: number | null;
   latestDigit: number | null;
   latestEpoch: number | null;
+  latestProcessed: ProcessedDigitTick | null;
 };
 
 export type MarketTickSnapshot = {
   digit: number | null;
   epoch: number | null;
   pipSize: number | null;
+  sampleSize: number;
+  observedOver2Rate: number;
+  analysisScore: number;
+  currentRunLength: number;
+  repeatedPairs: Array<{ pattern: string; count: number }>;
+  repeatedTriples: Array<{ pattern: string; count: number }>;
+  autoSelectedDigit: number | null;
 };
 
 /** Maintains independent precision, history and digit engines for every subscribed market. */
@@ -35,7 +43,7 @@ export class ClassicBotMultiMarketScanner {
   private ensure(symbol: string): MarketState {
     let state = this.states.get(symbol);
     if (!state) {
-      state = { engines: new ClassicBotDigitEngines(), pipSize: null, latestDigit: null, latestEpoch: null };
+      state = { engines: new ClassicBotDigitEngines(), pipSize: null, latestDigit: null, latestEpoch: null, latestProcessed: null };
       this.states.set(symbol, state);
     }
     return state;
@@ -56,6 +64,7 @@ export class ClassicBotMultiMarketScanner {
     state.engines.seed(items);
     state.latestDigit = latest.digit;
     state.latestEpoch = latest.epoch;
+    state.latestProcessed = null;
   }
 
   processTick(symbol: string, quote: number, tickPipSize: unknown, epoch: number): ProcessedDigitTick | null {
@@ -67,6 +76,7 @@ export class ClassicBotMultiMarketScanner {
     if (!processed?.fresh) return null;
     state.latestDigit = processed.digit;
     state.latestEpoch = processed.epoch;
+    state.latestProcessed = processed;
     return processed.sampleSize >= CLASSIC_BOT_MIN_SIGNAL_SAMPLE
       ? processed
       : { ...processed, triggerReady: false };
@@ -74,7 +84,17 @@ export class ClassicBotMultiMarketScanner {
 
   snapshot(symbol: string): MarketTickSnapshot {
     const state = this.ensure(symbol);
-    return { digit: state.latestDigit, epoch: state.latestEpoch, pipSize: state.pipSize };
+    const insight = state.latestProcessed;
+    return {
+      digit: state.latestDigit, epoch: state.latestEpoch, pipSize: state.pipSize,
+      sampleSize: insight?.sampleSize ?? this.recentDigits(symbol, 100).length,
+      observedOver2Rate: insight?.over2ObservedProbability ?? 0,
+      analysisScore: insight?.analysisScore ?? 0,
+      currentRunLength: insight?.currentRunLength ?? 0,
+      repeatedPairs: insight?.repeatedPairs ?? [],
+      repeatedTriples: insight?.repeatedTriples ?? [],
+      autoSelectedDigit: insight?.autoSelectedDigit ?? null,
+    };
   }
 
   recentDigits(symbol: string, count = 80): number[] {
@@ -87,5 +107,6 @@ export class ClassicBotMultiMarketScanner {
     state.pipSize = null;
     state.latestDigit = null;
     state.latestEpoch = null;
+    state.latestProcessed = null;
   }
 }
