@@ -588,7 +588,7 @@ export class StrategyBotSession {
         }
         // Historical, discovery and contract-availability responses never authorize an entry.
         if (data.msg_type === 'tick' && scan !== null && this.active) this.tryRequestProposal(
-            this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' || (this.strategyId === 'parity' && (this.riskNamespace === 'hybrid-even-odd' || this.sniperParity))
+            this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' || (this.strategyId === 'parity' && (this.riskNamespace === 'hybrid-even-odd' || this.moneyLoaderParity || this.sniperParity))
                 ? String(data.tick?.symbol ?? '') : undefined);
 
         if (data.error && this.pending) {
