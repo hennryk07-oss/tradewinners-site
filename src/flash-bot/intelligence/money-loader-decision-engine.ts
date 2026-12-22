@@ -63,8 +63,8 @@ export function selectMoneyLoaderDecision(
         const evenRate = evenCount / samples.length;
         if (evenRate === 0.5) continue;
         const contractType = evenRate > 0.5 ? 'DIGITEVEN' : 'DIGITODD';
-        if (!candidate.availableContracts.includes(contractType)) continue;
         majorityCount++;
+        if (!candidate.availableContracts.includes(contractType)) continue;
         const selectedRate = contractType === 'DIGITEVEN' ? evenRate : 1 - evenRate;
         const recent = samples.slice(-30);
         const previous = samples.slice(-60, -30);
