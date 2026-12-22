@@ -1,4 +1,4 @@
-import { calculateMartingaleStake, capStakeToRemainingDailyLoss, StrategyBotSession } from './strategy-bot-session';
+import { calculateMartingaleStake, capStakeToRemainingDailyLoss, selectMoneyLoaderParityMarket, StrategyBotSession } from './strategy-bot-session';
 
 function createSocket() {
     const sent: Record<string, unknown>[] = [];
@@ -8,6 +8,43 @@ function createSocket() {
     } as unknown as WebSocket;
     return { socket, sent };
 }
+
+
+describe('Money Loader bounded parity market selection', () => {
+    const now = 1_800_000_000;
+    const samples = (evenCount: number) => Array.from({ length: 60 }, (_, index) => ({
+        digit: index < evenCount ? 2 : 3,
+        epoch: now - 59 + index,
+        quote: 100 + index / 100,
+    }));
+
+    it('selects the strongest fresh Deriv-verified parity market from the 13-market scan', () => {
+        const markets = [
+            { symbol: 'R_10', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
+            { symbol: 'R_25', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
+            { symbol: 'R_50', connection: 'UNAVAILABLE', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
+        ];
+        const result = selectMoneyLoaderParityMarket(markets, symbol => symbol === 'R_10' ? samples(39) : samples(34), null, now);
+        expect(result).toMatchObject({ symbol: 'R_10', contractType: 'DIGITEVEN', observedRate: 0.65 });
+    });
+
+    it('keeps the opposite-parity recovery lock and skips markets where that side is not above 46%', () => {
+        const markets = [
+            { symbol: 'R_10', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
+            { symbol: 'R_25', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
+        ];
+        const result = selectMoneyLoaderParityMarket(markets, symbol => symbol === 'R_10' ? samples(32) : samples(31), 'DIGITODD', now);
+        expect(result).toMatchObject({ symbol: 'R_25', contractType: 'DIGITODD', observedRate: 0.48333333333333334 });
+    });
+
+    it('stands aside when the recovery side is at or below 46%, or when the tick is stale', () => {
+        const markets = [
+            { symbol: 'R_10', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
+            { symbol: 'R_25', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now - 10, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
+        ];
+        expect(selectMoneyLoaderParityMarket(markets, () => samples(33), 'DIGITODD', now)).toBeNull();
+    });
+});
 
 describe('Remaining daily-loss stake cap', () => {
     it('reduces the next stake after a loss instead of blocking the whole session', () => {
