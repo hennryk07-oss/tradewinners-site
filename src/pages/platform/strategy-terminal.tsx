@@ -11,11 +11,10 @@ import { SmartChart, type TGranularity } from '@deriv-com/smartcharts-champion';
 import { useDevice } from '@deriv-com/ui';
 import { useSmartChartAdaptor } from '@/hooks/useSmartChartAdaptor';
 import '@deriv-com/smartcharts-champion/dist/smartcharts.css';
-type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId | 'sniper-direct' | 'diffx' | 'apex' | 'lite' | 'money-loader';
+type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId | 'sniper-direct' | 'diffx' | 'apex' | 'lite';
 type DerivCandle = { epoch: number; open: number; high: number; low: number; close: number };
 import './strategy-terminal.scss';
 import './bot-result-fade.scss';
-import './money-loader.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 
@@ -24,7 +23,7 @@ const legacyEngines: Record<'rise-fall', { number: string; name: string; subtitl
 };
 
 const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
-    'over2-under7': { number: '02', name: 'MONEY LOADER · EVEN / ODD AUTO-SWITCHER', subtitle: 'Live last-digit parity · automatic loss-side switch', contracts: 'DIGITEVEN ↔ DIGITODD', duration: '1 tick', detail: 'Uses genuine Deriv ticks and one-tick parity contracts. The selected side follows the live final digit; after a confirmed loss, the next entry switches to the opposite parity. No token field is required; account access uses secure Deriv authorization.' },
+    'over2-under7': { number: '02', name: 'HYBRID AI · EVEN / ODD', subtitle: 'Live last-digit parity · automatic loss-side switch', contracts: 'DIGITEVEN ↔ DIGITODD', duration: '1 tick', detail: 'Uses genuine Deriv ticks and one-tick parity contracts. The selected side follows the live final digit; after a confirmed loss, the next entry switches to the opposite parity. No token field is required; account access uses secure Deriv authorization.' },
     'over5-under5': { number: '03', name: 'Over 5 / Under 5 Automated Pro', subtitle: 'Balanced digit barrier strategy', contracts: 'DIGITOVER 5 · DIGITUNDER 5', duration: '1 tick', detail: 'Evaluates Over 5 and Under 5 independently; equality with barrier 5 is not a win for either contract.' },
     'over3-under8': { number: '04', name: 'Over 3 / Under 8 Automated Scalper', subtitle: 'One-tick digit strategy', contracts: 'DIGITOVER 3 · DIGITUNDER 8', duration: '1 tick', detail: 'Requires Deriv contract availability, fresh quotes and conservative holdout evidence before a demo entry.' },
     'even-under7': { number: '06', name: 'Even / Under 7 AI Bot', subtitle: 'Parity and digit strategy', contracts: 'DIGITEVEN · DIGITUNDER 7', duration: '1 tick', detail: 'Compares parity and digit-under legs separately and selects only a leg that clears the proposal break-even gate.' },
@@ -37,7 +36,6 @@ const engines: Record<TerminalStrategyId, { number: string; name: string; subtit
     diffx: { number: '09', name: 'Diffx Bot', subtitle: 'Repeated live digit trigger', contracts: 'DIGITDIFF · BARRIER 3', duration: '1 tick', detail: 'Waits for two consecutive identical live final digits, then validates a fresh Deriv DIGITDIFF barrier 3 proposal before one real purchase.' },
     apex: { number: '10', name: 'Apex Bot', subtitle: 'Specific live digit trigger · 5', contracts: 'DIGITOVER · BARRIER 3', duration: '1 tick', detail: 'Digit 5 triggers a fresh one-tick Over 3 quote. Recovery is capped, the stake cannot exceed balance / 25, and the bot stops at its 40% starting-balance floor.' },
     lite: { number: '11', name: 'Lite Bot', subtitle: 'Live digit trigger · 8 or 9', contracts: 'DIGITUNDER · BARRIER 8', duration: '1 tick', detail: 'A live final digit 8 or 9 triggers a fresh Under 8 quote. Recovery is balance-capped and each session is limited to ten settled trades.' },
-    'money-loader': { number: '12', name: 'Money Loader', subtitle: 'Live Deriv parity · one-tick auto execution', contracts: 'DIGITEVEN ↔ DIGITODD', duration: '1 tick', detail: 'Scans the configured volatility markets and executes only a fresh, validated Deriv one-tick parity proposal. A confirmed loss switches the next entry to the opposite parity.' },
 };
 
 function getQuantumMetrics(candles: DerivCandle[]) {
@@ -173,7 +171,7 @@ const initialSnapshot: StrategyBotSnapshot = {
 export default function StrategyTerminal() {
     const { strategyId: routeStrategyId } = useParams();
     const [searchParams] = useSearchParams();
-    const pathBotId = (window.location.pathname.endsWith('/quantum-ai') || window.location.pathname.endsWith('/deriv-pattern-trader')) ? 'rise-fall' : window.location.pathname.endsWith('/diffx-bot') ? 'diffx' : window.location.pathname.endsWith('/apex-bot') ? 'apex' : window.location.pathname.endsWith('/lite-bot') ? 'lite' : window.location.pathname.endsWith('/money-loader') ? 'money-loader' : undefined;
+    const pathBotId = (window.location.pathname.endsWith('/quantum-ai') || window.location.pathname.endsWith('/deriv-pattern-trader')) ? 'rise-fall' : window.location.pathname.endsWith('/diffx-bot') ? 'diffx' : window.location.pathname.endsWith('/apex-bot') ? 'apex' : window.location.pathname.endsWith('/lite-bot') ? 'lite' : undefined;
     const strategyId = routeStrategyId ?? (searchParams.get('bot') === 'hybrid' ? 'over2-under7' : pathBotId);
     const validId = strategyId && Object.prototype.hasOwnProperty.call(engines, strategyId)
         ? strategyId as TerminalStrategyId : null;
@@ -198,12 +196,7 @@ export default function StrategyTerminal() {
     const [accountMode, setAccountMode] = useState<'demo' | 'real'>('demo');
     const [status, setStatus] = useState('OFFLINE');
     const [connecting, setConnecting] = useState(false);
-    const [stake, setStake] = useState(validId === 'money-loader' ? '1' : '0.35');
-    const [moneyLoaderActivity, setMoneyLoaderActivity] = useState<Array<{ id: number; text: string; kind: 'info' | 'trade' | 'win' | 'loss' }>>([]);
-    const moneyLoaderLogRef = useRef<HTMLDivElement | null>(null);
-    const moneyLoaderActivityIdRef = useRef(0);
-    const lastMoneyLoaderPhaseRef = useRef('');
-    const lastMoneyLoaderResultRef = useRef('');
+    const [stake, setStake] = useState('0.35');
     const [martingaleEnabled, setMartingaleEnabled] = useState(false);
     const [maxDailyLoss, setMaxDailyLoss] = useState('5.00');
     const [maxLosses, setMaxLosses] = useState('3');
@@ -304,18 +297,6 @@ export default function StrategyTerminal() {
                     sessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();
-                } else if (String(validId) === 'money-loader') {
-                    const moneyLoaderMarkets = ['R_10', 'R_25', 'R_50', 'R_75', 'R_100', '1HZ10V', '1HZ15V', '1HZ25V', '1HZ30V', '1HZ50V', '1HZ75V', '1HZ90V', '1HZ100V'];
-                    const session = new StrategyBotSession('parity', ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, {
-                        marketSymbols: moneyLoaderMarkets,
-                        autoSelectMarket: true,
-                        moneyLoaderParity: true,
-                        riskNamespace: 'hybrid-even-odd',
-                        sharedFeed: null,
-                    });
-                    sessionRef.current = session;
-                    session.setConnected(true);
-                    session.requestAccountSync();
                 } else if (String(validId) === 'over2-under7') {
                     // Hybrid AI now uses the independent parity execution session.
                     // Its namespace isolates risk history from Diamond and all other bots.
@@ -385,7 +366,7 @@ export default function StrategyTerminal() {
                     digitComboSessionRef.current?.handleMessage(message);
                     // Resume only after the replacement socket has delivered fresh
                     // account data and the session has reconciled the open-contract portfolio.
-                    if ((String(validId) === 'over2-under7' || String(validId) === 'money-loader') && hybridRunRequestedRef.current &&
+                    if ((String(validId) === 'over2-under7') && hybridRunRequestedRef.current &&
                         hybridRunConfigRef.current && (message.msg_type === 'balance' || message.msg_type === 'portfolio')) {
                         const reconciled = sessionRef.current?.getSnapshot();
                         if (reconciled?.connected && reconciled.portfolioReady && reconciled.balance !== null) {
@@ -412,7 +393,7 @@ export default function StrategyTerminal() {
                 sessionRef.current?.setConnected(false);
                 digitComboSessionRef.current?.setConnected(false);
                 setConnecting(false);
-                if ((validId === 'sniper-direct' || String(validId) === 'over2-under7' || String(validId) === 'money-loader' || validId === 'diffx' || validId === 'apex' || validId === 'lite') && reconnectAttemptRef.current < 12) {
+                if ((validId === 'sniper-direct' || String(validId) === 'over2-under7' || validId === 'diffx' || validId === 'apex' || validId === 'lite') && reconnectAttemptRef.current < 12) {
                     reconnectAttemptRef.current += 1;
                     const delay = Math.min(1000 * (2 ** (reconnectAttemptRef.current - 1)), 30000);
                     if (heartbeatRef.current !== null) window.clearInterval(heartbeatRef.current);
@@ -482,7 +463,7 @@ export default function StrategyTerminal() {
     }, [restoreSession]);
 
     useEffect(() => {
-        if (String(validId) === 'over2-under7' || String(validId) === 'money-loader' || validId === 'diffx' || validId === 'apex' || validId === 'lite') return;
+        if (String(validId) === 'over2-under7' || validId === 'diffx' || validId === 'apex' || validId === 'lite') return;
         const ws = socketRef.current;
         if (!snapshot.connected || !ws || ws.readyState !== WebSocket.OPEN) return;
         if (chartSubscriptionIdRef.current) ws.send(JSON.stringify({ forget: chartSubscriptionIdRef.current }));
@@ -552,7 +533,7 @@ export default function StrategyTerminal() {
     }, []);
 
     useEffect(() => {
-        if (String(validId) !== 'over2-under7' && String(validId) !== 'money-loader' && validId !== 'rise-fall') return;
+        if (String(validId) !== 'over2-under7' && validId !== 'rise-fall') return;
         const latest = snapshot.history[0];
         if (!latest || latest.contractId === lastOutcomeContractRef.current) return;
         lastOutcomeContractRef.current = latest.contractId;
@@ -569,70 +550,20 @@ export default function StrategyTerminal() {
         lossAudioRef.current?.pause();
     }, []);
 
-    const appendMoneyLoaderActivity = useCallback((text: string, kind: 'info' | 'trade' | 'win' | 'loss' = 'info') => {
-        setMoneyLoaderActivity(previous => [...previous, { id: ++moneyLoaderActivityIdRef.current, text, kind }].slice(-300));
-    }, []);
-
-    useEffect(() => {
-        if (String(validId) !== 'money-loader') return;
-        if (snapshot.connected) appendMoneyLoaderActivity('Connected to Deriv. Account authorized.', 'info');
-    }, [snapshot.connected, validId, appendMoneyLoaderActivity]);
-
-    useEffect(() => {
-        if (String(validId) !== 'money-loader') return;
-        if (snapshot.phase === 'BUYING' && lastMoneyLoaderPhaseRef.current !== 'BUYING') {
-            const contract = snapshot.selectedContractType || 'PARITY';
-            appendMoneyLoaderActivity(`Trade sent: ${contract} (${Number(stake).toFixed(2)} ${snapshot.currency})`, 'trade');
-        }
-        lastMoneyLoaderPhaseRef.current = snapshot.phase;
-    }, [snapshot.phase, snapshot.selectedContractType, stake, validId, appendMoneyLoaderActivity]);
-
-    useEffect(() => {
-        if (String(validId) !== 'money-loader') return;
-        const latest = snapshot.history[0];
-        if (!latest || latest.contractId === lastMoneyLoaderResultRef.current) return;
-        lastMoneyLoaderResultRef.current = latest.contractId;
-        const won = latest.pnl > 0;
-        const lost = latest.pnl < 0;
-        const result = won ? 'WIN' : lost ? 'LOSS' : 'DRAW';
-        const amount = `${latest.pnl > 0 ? '+' : ''}${latest.pnl.toFixed(2)} ${snapshot.currency}`;
-        appendMoneyLoaderActivity(`Result: ${result} (${amount})`, won ? 'win' : lost ? 'loss' : 'info');
-        if (won || lost) playOutcomeSound(won ? 'win' : 'loss');
-    }, [snapshot.history, validId, appendMoneyLoaderActivity, playOutcomeSound]);
-
-    useEffect(() => {
-        const log = moneyLoaderLogRef.current;
-        if (log) log.scrollTop = log.scrollHeight;
-    }, [moneyLoaderActivity]);
-
     const startBot = () => {
-        if (String(validId) === 'money-loader') {
-            appendMoneyLoaderActivity('Starting bot...', 'info');
-            if (!account || account.account_type !== accountMode || !snapshot.connected) {
-                appendMoneyLoaderActivity('Connecting to Deriv authorization...', 'info');
-                void authorizeAccount();
-                return;
-            }
-            if (!snapshot.portfolioReady || snapshot.balance === null) {
-                appendMoneyLoaderActivity('Waiting for Deriv account portfolio confirmation...', 'info');
-                sessionRef.current?.requestAccountSync();
-                return;
-            }
-            appendMoneyLoaderActivity('Authorized. Beginning trades...', 'info');
-        }
         if (!validId || !account || account.account_type !== accountMode || (!sessionRef.current && !digitComboSessionRef.current)) return;
         const amount = Number(stake);
         const config = {
             stake: amount,
             currency: snapshot.currency,
             maxDailyLoss: Number(maxDailyLoss),
-            ...(String(validId) === 'over2-under7' ? { martingale: martingaleEnabled } : String(validId) === 'money-loader' ? { martingale: false } : { maxConsecutiveLosses: validId === 'apex' ? 3 : Number(maxLosses) }),
+            ...(String(validId) === 'over2-under7' ? { martingale: martingaleEnabled } : { maxConsecutiveLosses: validId === 'apex' ? 3 : Number(maxLosses) }),
             ...(String(validId) === 'rise-fall' ? { durationTicks: Math.max(1, Math.min(10, Math.floor(Number(durationTicks) || 5))), martingale: martingaleEnabled, directionMode } : {}),
             ...(maxDailyProfit.trim() ? { maxDailyProfit: Number(maxDailyProfit) } : {}),
             ...(validId === 'sniper-direct' ? { flashMode: 'PAIRED' as const } : {}),
         };
         if (accountMode === 'real' && !window.confirm('REAL ACCOUNT WARNING: This bot can place live Deriv contracts using your real funds. Losses are possible. Start this bot on the selected real account?')) return;
-        if (String(validId) === 'over2-under7' || String(validId) === 'money-loader' || validId === 'rise-fall') {
+        if (String(validId) === 'over2-under7' || validId === 'rise-fall') {
             // Prime the shared win/loss audio during a user gesture; audio never gates execution.
             primeOutcomeAudio();
             lastOutcomeContractRef.current = snapshot.history[0]?.contractId ?? '';
@@ -640,7 +571,7 @@ export default function StrategyTerminal() {
             if (outcomeTimerRef.current !== null) { window.clearTimeout(outcomeTimerRef.current); outcomeTimerRef.current = null; }
         }
         const result = digitComboSessionRef.current?.start(accountMode, config) || sessionRef.current?.start(accountMode, config);
-        if (String(validId) === 'over2-under7' || String(validId) === 'money-loader') {
+        if (String(validId) === 'over2-under7') {
             hybridRunRequestedRef.current = Boolean(result?.started);
             hybridRunConfigRef.current = result?.started ? config : null;
         }
@@ -681,16 +612,16 @@ export default function StrategyTerminal() {
     };
 
     const stopBot = () => {
-        const reason = String(validId) === 'over2-under7' || String(validId) === 'money-loader'
+        const reason = String(validId) === 'over2-under7'
             ? 'Bot paused. Press START BOT to begin a fresh session. Any accepted buy or open contract will still be reconciled and settled.'
             : 'Emergency STOP pressed. New purchases are blocked; an accepted buy or open contract will still be reconciled and settled.';
-        if (String(validId) === 'over2-under7' || String(validId) === 'money-loader') {
+        if (String(validId) === 'over2-under7') {
             hybridRunRequestedRef.current = false;
             hybridRunConfigRef.current = null;
         }
         sessionRef.current?.stop(reason);
         digitComboSessionRef.current?.stop(reason);
-        setStatus(String(validId) === 'over2-under7' || String(validId) === 'money-loader' ? 'PAUSED' : 'STOPPED');
+        setStatus(String(validId) === 'over2-under7' ? 'PAUSED' : 'STOPPED');
     };
 
     const marketLabels: Record<string, string> = {
@@ -862,51 +793,6 @@ export default function StrategyTerminal() {
                     </aside>
                 </div>
                 <footer className="quantum-terminal__footer">SEVEN 7 · REAL DERIV MARKET DATA · BROKER-CONFIRMED EXECUTION · NO SIMULATED PRICES OR RESULTS</footer>
-            </main>
-        );
-    }
-
-    if (String(validId) === 'money-loader') {
-        return (
-            <main className="money-loader-screen">
-                <section className="money-loader-card" aria-label="Money Loader automated trading bot">
-                    <header className="money-loader-header">
-                        <div className="money-loader-mark" aria-hidden="true">✦</div>
-                        <div><span>DERIV AUTOMATED TRADER</span><h1>Money Loader</h1><small>LIVE AUTO TRADING</small></div>
-                    </header>
-                    <label className="money-loader-stake">Starting Stake ($)
-                        <input
-                            type="number"
-                            min="0.35"
-                            step="0.01"
-                            value={stake}
-                            onChange={event => setStake(event.target.value)}
-                            disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}
-                        />
-                    </label>
-                    <div className="money-loader-buttons">
-                        <button
-                            type="button"
-                            className="money-loader-start"
-                            onClick={startBot}
-                            disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}
-                        >Start Bot</button>
-                        <button
-                            type="button"
-                            className="money-loader-stop"
-                            onClick={stopBot}
-                            disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}
-                        >Stop Bot</button>
-                    </div>
-                    <div className="money-loader-log">
-                        <div className="money-loader-log-lines" ref={moneyLoaderLogRef} role="log" aria-live="polite" aria-label="Live trade activity and results">
-                            {moneyLoaderActivity.map(item => (
-                                <p key={item.id} className={'is-' + item.kind}>{item.text}</p>
-                            ))}
-                            {moneyLoaderActivity.length === 0 && <p className="is-running">Ready. Press Start Bot to connect and begin.</p>}
-                        </div>
-                    </div>
-                </section>
             </main>
         );
     }
