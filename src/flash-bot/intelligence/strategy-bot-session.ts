@@ -243,7 +243,6 @@ export class StrategyBotSession {
     private parityRecoveryContract: 'DIGITEVEN' | 'DIGITODD' | null = null;
     private readonly sniperParity: boolean;
     private readonly riskNamespace: string;
-    private readonly riskNamespace: string;
     private lastSniperSignalKey: string | null = null;
     /** Prevent repeated quote requests against the same live Flash CALL/PUT tick. */
     private lastRiseFallSignalKey: string | null = null;
