@@ -808,7 +808,7 @@ export class StrategyBotSession {
                     candidate.age >= -2 && candidate.age <= 2 &&
                     candidate.item.availableContracts.includes(candidate.contract))
                 .sort((a, b) => b.selectedRate - a.selectedRate ||
-                    (a.latest?.epoch ?? 0) - (b.latest?.epoch ?? 0) ||
+                    (b.latest?.epoch ?? 0) - (a.latest?.epoch ?? 0) ||
                     b.item.sampleCount - a.item.sampleCount);
             const strongest = rankedMarkets[0];
             if (!strongest) {
@@ -1208,7 +1208,7 @@ export class StrategyBotSession {
                 latestSample.epoch - originalSignal.epoch <= 2 &&
                 Date.now() / 1000 - latestSample.epoch >= -2 &&
                 Date.now() / 1000 - latestSample.epoch <= 2);
-            const digitMatchesSelection = parityWindow.length >= 30 && selectedRate > 0.46;
+            const digitMatchesSelection = parityWindow.length >= 30 && selectedRate > (this.moneyLoaderParity ? 0.46 : 0.5);
             const quoteMatchesSignal = Number.isFinite(quoteSpot) && pending.signalEpoch !== undefined &&
                 Math.abs(quoteSpot - pending.signalEpoch) <= 2 && Math.abs(Date.now() / 1000 - quoteSpot) <= 2;
             if (!selectedParity || !selectedQuote?.id || selectedQuote.streamed !== true || !signalStillFresh || !digitMatchesSelection || !quoteMatchesSignal ||
