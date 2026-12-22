@@ -582,7 +582,7 @@ export default function StrategyTerminal() {
         if (String(validId) !== 'money-loader') return;
         if (snapshot.phase === 'BUYING' && lastMoneyLoaderPhaseRef.current !== 'BUYING') {
             const contract = snapshot.selectedContractType || 'PARITY';
-            appendMoneyLoaderActivity(`Trade sent: ${contract} (${Number(stake).toFixed(2)})`, 'trade');
+            appendMoneyLoaderActivity(`Trade sent: ${contract} (${Number(stake).toFixed(2)} ${snapshot.currency})`, 'trade');
         }
         lastMoneyLoaderPhaseRef.current = snapshot.phase;
     }, [snapshot.phase, snapshot.selectedContractType, stake, validId, appendMoneyLoaderActivity]);
@@ -595,7 +595,7 @@ export default function StrategyTerminal() {
         const won = latest.pnl > 0;
         const lost = latest.pnl < 0;
         const result = won ? 'WIN' : lost ? 'LOSS' : 'DRAW';
-        const amount = `${latest.pnl > 0 ? '+' : ''}${Math.abs(latest.pnl).toFixed(2)}`;
+        const amount = `${latest.pnl > 0 ? '+' : ''}${latest.pnl.toFixed(2)} ${snapshot.currency}`;
         appendMoneyLoaderActivity(`Result: ${result} (${amount})`, won ? 'win' : lost ? 'loss' : 'info');
         if (won || lost) playOutcomeSound(won ? 'win' : 'loss');
     }, [snapshot.history, validId, appendMoneyLoaderActivity, playOutcomeSound]);
