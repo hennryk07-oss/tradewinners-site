@@ -385,7 +385,7 @@ export default function StrategyTerminal() {
                     digitComboSessionRef.current?.handleMessage(message);
                     // Resume only after the replacement socket has delivered fresh
                     // account data and the session has reconciled the open-contract portfolio.
-                    if (String(validId) === 'over2-under7' && hybridRunRequestedRef.current &&
+                    if ((String(validId) === 'over2-under7' || String(validId) === 'money-loader') && hybridRunRequestedRef.current &&
                         hybridRunConfigRef.current && (message.msg_type === 'balance' || message.msg_type === 'portfolio')) {
                         const reconciled = sessionRef.current?.getSnapshot();
                         if (reconciled?.connected && reconciled.portfolioReady && reconciled.balance !== null) {
@@ -412,7 +412,7 @@ export default function StrategyTerminal() {
                 sessionRef.current?.setConnected(false);
                 digitComboSessionRef.current?.setConnected(false);
                 setConnecting(false);
-                if ((validId === 'sniper-direct' || String(validId) === 'over2-under7' || validId === 'diffx' || validId === 'apex' || validId === 'lite') && reconnectAttemptRef.current < 12) {
+                if ((validId === 'sniper-direct' || String(validId) === 'over2-under7' || String(validId) === 'money-loader' || validId === 'diffx' || validId === 'apex' || validId === 'lite') && reconnectAttemptRef.current < 12) {
                     reconnectAttemptRef.current += 1;
                     const delay = Math.min(1000 * (2 ** (reconnectAttemptRef.current - 1)), 30000);
                     if (heartbeatRef.current !== null) window.clearInterval(heartbeatRef.current);
@@ -640,7 +640,7 @@ export default function StrategyTerminal() {
             if (outcomeTimerRef.current !== null) { window.clearTimeout(outcomeTimerRef.current); outcomeTimerRef.current = null; }
         }
         const result = digitComboSessionRef.current?.start(accountMode, config) || sessionRef.current?.start(accountMode, config);
-        if (String(validId) === 'over2-under7') {
+        if (String(validId) === 'over2-under7' || String(validId) === 'money-loader') {
             hybridRunRequestedRef.current = Boolean(result?.started);
             hybridRunConfigRef.current = result?.started ? config : null;
         }
@@ -684,7 +684,7 @@ export default function StrategyTerminal() {
         const reason = String(validId) === 'over2-under7' || String(validId) === 'money-loader'
             ? 'Bot paused. Press START BOT to begin a fresh session. Any accepted buy or open contract will still be reconciled and settled.'
             : 'Emergency STOP pressed. New purchases are blocked; an accepted buy or open contract will still be reconciled and settled.';
-        if (String(validId) === 'over2-under7') {
+        if (String(validId) === 'over2-under7' || String(validId) === 'money-loader') {
             hybridRunRequestedRef.current = false;
             hybridRunConfigRef.current = null;
         }
