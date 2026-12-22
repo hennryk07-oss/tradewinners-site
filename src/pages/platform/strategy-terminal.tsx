@@ -597,7 +597,6 @@ export default function StrategyTerminal() {
         const result = won ? 'WIN' : lost ? 'LOSS' : 'DRAW';
         const amount = `${latest.pnl > 0 ? '+' : ''}${latest.pnl.toFixed(2)} ${snapshot.currency}`;
         appendMoneyLoaderActivity(`Result: ${result} (${amount})`, won ? 'win' : lost ? 'loss' : 'info');
-        if (won || lost) playOutcomeSound(won ? 'win' : 'loss');
     }, [snapshot.history, validId, appendMoneyLoaderActivity, playOutcomeSound]);
 
     useEffect(() => {
