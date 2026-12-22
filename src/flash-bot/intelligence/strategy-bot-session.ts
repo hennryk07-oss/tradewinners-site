@@ -24,37 +24,6 @@ import type { DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 
-/**
- * Money Loader's bounded, event-driven market selector. It only considers
- * subscribed markets with both one-tick parity contracts verified by Deriv,
- * at least 30 genuine ticks, and a fresh latest tick. It ranks the strongest
- * observed parity skew; the quote/payout evaluator remains the final gate.
- */
-export function selectMoneyLoaderParityMarket(
-    markets: Array<{ symbol: string; connection: string; sampleCount: number; latestEpoch: number | null; availableContracts: string[] }>,
-    getSamples: (symbol: string) => TickSample[],
-    preferredContract: 'DIGITEVEN' | 'DIGITODD' | null = null,
-    nowSeconds = Date.now() / 1000,
-): { symbol: string; contractType: 'DIGITEVEN' | 'DIGITODD'; observedRate: number; score: number } | null {
-    const candidates = markets.flatMap(market => {
-        if (market.connection !== 'SUBSCRIBED' || market.sampleCount < 30 ||
-            !market.availableContracts.includes('DIGITEVEN') || !market.availableContracts.includes('DIGITODD') ||
-            market.latestEpoch === null || nowSeconds - market.latestEpoch < -2 || nowSeconds - market.latestEpoch > 5) return [];
-        const window = getSamples(market.symbol).slice(-60);
-        if (window.length < 30) return [];
-        const evenRate = window.filter(sample => sample.digit % 2 === 0).length / window.length;
-        const oddRate = 1 - evenRate;
-        const contractType = preferredContract ?? (evenRate >= oddRate ? 'DIGITEVEN' : 'DIGITODD');
-        const observedRate = contractType === 'DIGITEVEN' ? evenRate : oddRate;
-        // The requested 46% floor is applied literally. The independent
-        // payout-adjusted quote/holdout checks still decide whether buying is safe.
-        if (observedRate <= 0.46) return [];
-        const depthBonus = Math.min(window.length, 60) / 6000;
-        return [{ symbol: market.symbol, contractType, observedRate, score: observedRate + depthBonus }];
-    });
-    return candidates.sort((a, b) => b.score - a.score || a.symbol.localeCompare(b.symbol))[0] ?? null;
-}
-
 export type StrategyBotConfig = {
     stake: number;
     currency: string;
@@ -273,9 +242,7 @@ export class StrategyBotSession {
     /** After a broker-confirmed loss, force exactly the opposite parity for the next entry. */
     private parityRecoveryContract: 'DIGITEVEN' | 'DIGITODD' | null = null;
     private readonly sniperParity: boolean;
-    private readonly autoSelectMarket: boolean;
-    /** Enables strict 30-tick majority gating only for the Money Loader parity scanner. */
-    private readonly moneyLoaderParity: boolean;
+    private readonly riskNamespace: string;
     private readonly riskNamespace: string;
     private lastSniperSignalKey: string | null = null;
     /** Prevent repeated quote requests against the same live Flash CALL/PUT tick. */
@@ -309,15 +276,13 @@ export class StrategyBotSession {
         accountType: 'demo' | 'real' = 'demo',
         parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH',
         sniperParity = false,
-        options: { marketSymbols?: string[]; loadHistory?: boolean; riskNamespace?: string; sharedFeed?: SharedMarketFeedClient | null; autoSelectMarket?: boolean; moneyLoaderParity?: boolean } = {},
+        options: { marketSymbols?: string[]; loadHistory?: boolean; riskNamespace?: string; sharedFeed?: SharedMarketFeedClient | null } = {},
     ) {
         this.strategyId = strategyId;
         this.accountId = accountId;
         this.accountType = accountType;
         this.parityContract = parityContract;
         this.sniperParity = sniperParity;
-        this.autoSelectMarket = options.autoSelectMarket === true;
-        this.moneyLoaderParity = options.moneyLoaderParity === true;
         this.riskNamespace = options.riskNamespace || strategyId;
         this.onUpdate = onUpdate;
         this.restoreDailyResults();
@@ -333,7 +298,7 @@ export class StrategyBotSession {
         const symbols = requestedSymbols.length
             ? requestedSymbols
             : strategyId === 'flash-combo' ? ['1HZ10V'] : DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
-        this.preferredMarket = this.autoSelectMarket ? null : requestedSymbols[0] ?? this.preferredMarket;
+        this.preferredMarket = requestedSymbols[0] ?? this.preferredMarket;
         this.scanner = new StrategyMarketScanner(strategyId, symbols, undefined, { loadHistory: options.loadHistory, sharedFeed: strategyId === 'rise-fall' ? null : (options.sharedFeed ?? null), onLiveTick: (symbol, tick) => this.handleSharedScannerLiveTick(symbol, tick) });
     }
 
@@ -468,7 +433,7 @@ export class StrategyBotSession {
             : this.strategyId === 'over2' && config.flashMode === 'PAIRED'
                 ? 'SEVEN 7 Sniper is connected to the selected live market. Waiting for an actual tick digit from 3 to 6; no prediction or history warm-up is used.'
                 : this.strategyId === 'parity' && this.riskNamespace === 'hybrid-even-odd'
-                    ? 'Money Loader started. Each fresh live digit selects its matching one-tick parity; a confirmed loss switches the next entry to the opposite side.'
+                    ? 'Hybrid AI started. It evaluates live parity evidence and uses the opposite parity after a confirmed loss.'
                     : 'Background scanner started for the selected account. Waiting for a Deriv-verified market and strategy-specific live signal.';
         this.scanner.start(this.send);
         this.startExecutionClock();
@@ -579,16 +544,10 @@ export class StrategyBotSession {
             if (this.strategyId === 'over2' && tickSymbol && tickSymbol === this.selectedMarket) {
                 this.observeFlashPythonInBackground(tickSymbol);
             }
-            // Money Loader routes from this exact accepted Deriv tick. A loss locks
-            // the opposite parity for one recovery entry; a win returns control to the
-            // next live digit. Never change the chosen side while a quote/order is pending.
-            // Money Loader parity is selected from each market's bounded historical parity sample,
-            // not from the latest digit. The proposal path below requires a strict >50% share.
-            // The final pre-buy gate below requires a fresh, tick-aligned Deriv quote.
         }
         // Historical, discovery and contract-availability responses never authorize an entry.
         if (data.msg_type === 'tick' && scan !== null && this.active) this.tryRequestProposal(
-            this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' || (this.strategyId === 'parity' && (this.riskNamespace === 'hybrid-even-odd' || this.moneyLoaderParity || this.sniperParity))
+            this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' || (this.strategyId === 'parity' && (this.riskNamespace === 'hybrid-even-odd' || this.sniperParity))
                 ? String(data.tick?.symbol ?? '') : undefined);
 
         if (data.error && this.pending) {
@@ -798,8 +757,7 @@ export class StrategyBotSession {
     private tryRequestProposal(liveSymbol?: string): void {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract || this.pairedContracts.size) return;
         const parityLiveDigitBot = this.strategyId === 'parity' && this.riskNamespace === 'hybrid-even-odd';
-        const moneyLoaderParityBot = this.strategyId === 'parity' && this.moneyLoaderParity;
-        const digitTriggerBot = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' || parityLiveDigitBot || moneyLoaderParityBot || (this.strategyId === 'parity' && this.sniperParity);
+        const digitTriggerBot = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' || parityLiveDigitBot || (this.strategyId === 'parity' && this.sniperParity);
         if (digitTriggerBot && !liveSymbol) return;
         if ((this.sniperParity || this.strategyId === 'apex') && Date.now() < this.nextEntryAllowedAt) {
             this.phase = 'SCANNING';
@@ -812,30 +770,8 @@ export class StrategyBotSession {
         const instantFlashUnder8 = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 8;
         if (!this.sniperParity && this.strategyId !== 'rise-fall' && !instantFlashUnder8 && Date.now() - this.lastProposalAt < (this.riskNamespace === 'hybrid-even-odd' ? HYBRID_ENTRY_COOLDOWN_MS : COOLDOWN_MS)) return;
         const allMarkets = this.scanner.snapshot();
-        // All 13 indices are streamed concurrently. Choose the strongest fresh,
-        // Deriv-verified market from bounded samples; only its own live tick can
-        // initiate a quote, so a weak current index is skipped rather than forced.
-        if (moneyLoaderParityBot && liveSymbol) {
-            const selected = selectMoneyLoaderParityMarket(
-                allMarkets,
-                symbol => this.scanner.getSamples(symbol),
-                this.parityRecoveryContract,
-            );
-            if (!selected) {
-                this.phase = 'SCANNING';
-                this.lastReason = 'Money Loader is checking all 13 live indices. No fresh market passed the bounded parity and Deriv contract checks; standing aside.';
-                return;
-            }
-            if (selected.symbol !== liveSymbol) {
-                this.phase = 'SCANNING';
-                this.lastReason = 'Money Loader selected the strongest eligible market ' + selected.symbol + '; waiting for its next fresh live tick.';
-                return;
-            }
-            this.parityContract = selected.contractType;
-            this.selectedContractType = selected.contractType;
-        }
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
-        const minimumSamples = moneyLoaderParityBot ? 30 : parityLiveDigitBot || this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 1 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        const minimumSamples = parityLiveDigitBot || this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 1 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const requiredManualContract = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' ? (this.config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') : this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? 'PAIRED' : undefined;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && (!digitTriggerBot || item.symbol === liveSymbol) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
@@ -1220,7 +1156,7 @@ export class StrategyBotSession {
                 Math.abs(quoteSpot - pending.signalEpoch) <= 2 && Math.abs(Date.now() / 1000 - quoteSpot) <= 2;
             if (!selectedParity || !selectedQuote?.id || selectedQuote.streamed !== true || !signalStillFresh || !digitMatchesSelection || !quoteMatchesSignal ||
                 Number(selectedQuote.duration) !== 1 || selectedQuote.duration_unit !== 't' || selectedQuote.barrier !== undefined || selectedQuote.barrier2 !== undefined) {
-                this.lastReason = 'Money Loader final check rejected a stale tick, wrong parity or mismatched one-tick Deriv quote. No purchase was sent.';
+                this.lastReason = 'Hybrid AI parity final check rejected stale evidence or a mismatched one-tick Deriv quote. No purchase was sent.';
                 this.forgetProposalSubscriptions(pending);
                 this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED';
