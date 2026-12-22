@@ -1104,7 +1104,7 @@ export class StrategyBotSession {
                 signalDigit: proposalSignalTick.digit,
                 signalEpoch: proposalSignalTick.epoch,
             } : {}),
-            ...(parityLiveDigitBot ? { parityContract: this.parityContract as 'DIGITEVEN' | 'DIGITODD' } : {}),
+            ...((parityLiveDigitBot || moneyLoaderParityBot) ? { parityContract: this.parityContract as 'DIGITEVEN' | 'DIGITODD' } : {}),
         };
         this.lastProposalAt = Date.now();
         this.selectedMarket = market.symbol;
@@ -1284,7 +1284,7 @@ export class StrategyBotSession {
             (this.strategyId === 'diffx' && (candidate.contractType !== 'DIGITDIFF' || candidate.digitBarrier !== 3 || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'apex' && (candidate.contractType !== 'DIGITOVER' || candidate.digitBarrier !== 3 || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'lite' && (candidate.contractType !== 'DIGITUNDER' || candidate.digitBarrier !== 8 || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
-            (this.strategyId === 'parity' && (!['DIGITEVEN', 'DIGITODD'].includes(candidate.contractType) || candidate.contractType !== pending.parityContract || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
+            (this.strategyId === 'parity' && (!['DIGITEVEN', 'DIGITODD'].includes(candidate.contractType) || (pending.parityContract !== undefined && candidate.contractType !== pending.parityContract) || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'rise-fall' &&
                 (candidate.contractType !== 'CALL' && candidate.contractType !== 'PUT' ||
                  candidate.durationTicks !== (pending.config.durationTicks ?? 5) || candidate.barriers !== undefined)))) {
