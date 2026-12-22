@@ -23,6 +23,7 @@ import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from '
 import type { DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
+import { selectMoneyLoaderParity } from './money-loader-decision-engine';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -781,22 +782,56 @@ export class StrategyBotSession {
         const instantFlashUnder8 = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 8;
         if (!this.sniperParity && this.strategyId !== 'rise-fall' && !instantFlashUnder8 && Date.now() - this.lastProposalAt < (this.riskNamespace === 'hybrid-even-odd' ? HYBRID_ENTRY_COOLDOWN_MS : COOLDOWN_MS)) return;
         const allMarkets = this.scanner.snapshot();
-        // Each of the 13 Money Loader markets is assessed independently. A market is
-        // eligible only after a bounded 30-tick sample and a strict majority above 50%.
+        let moneyLoaderSelectedSymbol: string | null = null;
+        // Score every subscribed index from a fixed 60-tick window. Weak, tied,
+        // stale or unsupported markets are skipped; the strongest fresh market wins.
         if (moneyLoaderParityBot && liveSymbol) {
-            const parityWindow = this.scanner.getSamples(liveSymbol).slice(-60);
-            if (parityWindow.length < 30) { this.phase = 'SCANNING'; this.lastReason = liveSymbol + ': collecting the minimum live parity sample; no weak signal will be traded.'; return; }
-            const evenCount = parityWindow.reduce((count, sample) => count + (sample.digit % 2 === 0 ? 1 : 0), 0);
-            const evenRate = evenCount / parityWindow.length;
-            if (evenRate === 0.5) { this.phase = 'SCANNING'; this.lastReason = liveSymbol + ': parity is tied at 50%; standing aside and scanning the other indices.'; return; }
-            this.parityContract = evenRate > 0.5 ? 'DIGITEVEN' : 'DIGITODD';
+            const nowSeconds = Date.now() / 1000;
+            const rankedMarkets = allMarkets
+                .filter(item => item.connection === 'SUBSCRIBED')
+                .map(item => {
+                    const samples = this.scanner.getSamples(item.symbol).slice(-60);
+                    const decision = selectMoneyLoaderParity(samples);
+                    const latest = samples[samples.length - 1];
+                    const age = latest ? nowSeconds - latest.epoch : Infinity;
+                    const recoveryRate = this.parityRecoveryContract === 'DIGITEVEN'
+                        ? decision.evenRate : this.parityRecoveryContract === 'DIGITODD'
+                            ? decision.oddRate : decision.dominantRate;
+                    const contract = this.parityRecoveryContract && recoveryRate > 0.46
+                        ? this.parityRecoveryContract : decision.contract;
+                    const selectedRate = contract === 'DIGITEVEN' ? decision.evenRate
+                        : contract === 'DIGITODD' ? decision.oddRate : 0;
+                    return { item, samples, decision, latest, age, contract, selectedRate };
+                })
+                .filter(candidate => candidate.decision.status === 'READY' &&
+                    candidate.contract !== null && candidate.selectedRate > 0.46 &&
+                    candidate.age >= -2 && candidate.age <= 2 &&
+                    candidate.item.availableContracts.includes(candidate.contract))
+                .sort((a, b) => b.selectedRate - a.selectedRate ||
+                    (b.latest?.epoch ?? 0) - (a.latest?.epoch ?? 0) ||
+                    b.item.sampleCount - a.item.sampleCount);
+            const strongest = rankedMarkets[0];
+            if (!strongest) {
+                this.phase = 'SCANNING';
+                const current = allMarkets.find(item => item.symbol === liveSymbol);
+                const currentDecision = current ? selectMoneyLoaderParity(this.scanner.getSamples(liveSymbol).slice(-60)) : null;
+                this.lastReason = currentDecision?.reason
+                    ? liveSymbol + ': ' + currentDecision.reason + ' Switching to another available volatility index.'
+                    : 'Scanning all 13 Deriv volatility indices for a fresh parity edge above 46%. Weak markets are skipped.';
+                return;
+            }
+            moneyLoaderSelectedSymbol = strongest.item.symbol;
+            this.parityContract = strongest.contract!;
             this.selectedContractType = this.parityContract;
+            this.selectedMarket = strongest.item.symbol;
         }
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
         const minimumSamples = moneyLoaderParityBot ? 30 : parityLiveDigitBot || this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 1 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const requiredManualContract = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' ? (this.config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') : this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? 'PAIRED' : undefined;
         const markets = allMarkets
-            .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && (!digitTriggerBot || item.symbol === liveSymbol) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
+            .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) &&
+                (!digitTriggerBot || (moneyLoaderParityBot ? item.symbol === moneyLoaderSelectedSymbol : item.symbol === liveSymbol)) &&
+                item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract, requiredManualContract))
             .sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets.length ? markets[this.marketCursor % markets.length] : undefined;
@@ -1173,7 +1208,7 @@ export class StrategyBotSession {
                 latestSample.epoch - originalSignal.epoch <= 2 &&
                 Date.now() / 1000 - latestSample.epoch >= -2 &&
                 Date.now() / 1000 - latestSample.epoch <= 2);
-            const digitMatchesSelection = parityWindow.length >= 30 && selectedRate > 0.5;
+            const digitMatchesSelection = parityWindow.length >= 30 && selectedRate > (this.moneyLoaderParity ? 0.46 : 0.5);
             const quoteMatchesSignal = Number.isFinite(quoteSpot) && pending.signalEpoch !== undefined &&
                 Math.abs(quoteSpot - pending.signalEpoch) <= 2 && Math.abs(Date.now() / 1000 - quoteSpot) <= 2;
             if (!selectedParity || !selectedQuote?.id || selectedQuote.streamed !== true || !signalStillFresh || !digitMatchesSelection || !quoteMatchesSignal ||
@@ -1701,10 +1736,16 @@ export class StrategyBotSession {
         const minimum = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 2 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
-        const diagnosticMarket = this.strategyId === 'parity'
-            ? snapshots.filter(item => item.connection === 'SUBSCRIBED').sort((a, b) => (b.latestEpoch ?? 0) - (a.latestEpoch ?? 0))[0] || snapshots.find(item => item.symbol === this.selectedMarket)
-            : snapshots.find(item => item.symbol === this.selectedMarket) || snapshots.find(item => item.connection === 'SUBSCRIBED');
+        const diagnosticMarket = this.moneyLoaderParity
+            ? snapshots.find(item => item.symbol === this.selectedMarket && item.connection === 'SUBSCRIBED') ||
+                snapshots.filter(item => item.connection === 'SUBSCRIBED').sort((a, b) => (b.latestEpoch ?? 0) - (a.latestEpoch ?? 0))[0]
+            : this.strategyId === 'parity'
+                ? snapshots.filter(item => item.connection === 'SUBSCRIBED').sort((a, b) => (b.latestEpoch ?? 0) - (a.latestEpoch ?? 0))[0] || snapshots.find(item => item.symbol === this.selectedMarket)
+                : snapshots.find(item => item.symbol === this.selectedMarket) || snapshots.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
+        // Money Loader's digit recognition, picker, repetition, AI and decision
+        // diagnostics use a bounded rolling slice so analysis never grows forever.
+        const backgroundSamples = this.moneyLoaderParity ? diagnosticSamples.slice(-120) : diagnosticSamples;
         const marketPrices = snapshots.map(item => ({ symbol: item.symbol, latestQuote: item.latestQuote, connection: item.connection }));
         const backgroundLayers = evaluateBackgroundLayers({
             connected: this.connected, portfolioReady: this.portfolioReady,
@@ -1712,7 +1753,7 @@ export class StrategyBotSession {
             availableContracts: diagnosticMarket?.availableContracts ?? [],
             requiredContracts: this.strategyId === 'parity' && this.parityContract !== 'BOTH' ? [this.parityContract] : CONTRACTS[this.strategyId],
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
-            samples: diagnosticSamples, minimumSamples: minimum,
+            samples: backgroundSamples, minimumSamples: minimum,
             includeSniperEngines: true,
             diamondParity: this.strategyId === 'parity' && this.sniperParity,
             parityQuoteCount: Object.keys(this.pending?.quotes ?? {}).filter(type => type === 'DIGITEVEN' || type === 'DIGITODD').length,
@@ -1755,14 +1796,14 @@ export class StrategyBotSession {
             history: [...this.history],
             marketPrices,
             backgroundLayers,
-            ...runBackgroundIntelligence(diagnosticSamples, {
+            ...runBackgroundIntelligence(backgroundSamples, {
                 strategyId: this.strategyId,
                 connected: this.connected,
                 portfolioReady: this.portfolioReady,
                 liveTick: this.active && Date.now() - this.lastLiveTickAt <= 3000,
                 selectedDigit: null,
                 diamondParity: this.strategyId === 'parity' && this.sniperParity,
-                hybridAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
+                hybridAnalysis: this.evaluateHybridAnalysis(backgroundSamples),
             }),
         });
     }
