@@ -1736,9 +1736,12 @@ export class StrategyBotSession {
         const minimum = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 2 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
-        const diagnosticMarket = this.strategyId === 'parity'
-            ? snapshots.filter(item => item.connection === 'SUBSCRIBED').sort((a, b) => (b.latestEpoch ?? 0) - (a.latestEpoch ?? 0))[0] || snapshots.find(item => item.symbol === this.selectedMarket)
-            : snapshots.find(item => item.symbol === this.selectedMarket) || snapshots.find(item => item.connection === 'SUBSCRIBED');
+        const diagnosticMarket = this.moneyLoaderParity
+            ? snapshots.find(item => item.symbol === this.selectedMarket && item.connection === 'SUBSCRIBED') ||
+                snapshots.filter(item => item.connection === 'SUBSCRIBED').sort((a, b) => (b.latestEpoch ?? 0) - (a.latestEpoch ?? 0))[0]
+            : this.strategyId === 'parity'
+                ? snapshots.filter(item => item.connection === 'SUBSCRIBED').sort((a, b) => (b.latestEpoch ?? 0) - (a.latestEpoch ?? 0))[0] || snapshots.find(item => item.symbol === this.selectedMarket)
+                : snapshots.find(item => item.symbol === this.selectedMarket) || snapshots.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
         // Money Loader's digit recognition, picker, repetition, AI and decision
         // diagnostics use a bounded rolling slice so analysis never grows forever.
@@ -1750,7 +1753,7 @@ export class StrategyBotSession {
             availableContracts: diagnosticMarket?.availableContracts ?? [],
             requiredContracts: this.strategyId === 'parity' && this.parityContract !== 'BOTH' ? [this.parityContract] : CONTRACTS[this.strategyId],
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
-            samples: diagnosticSamples, minimumSamples: minimum,
+            samples: backgroundSamples, minimumSamples: minimum,
             includeSniperEngines: true,
             diamondParity: this.strategyId === 'parity' && this.sniperParity,
             parityQuoteCount: Object.keys(this.pending?.quotes ?? {}).filter(type => type === 'DIGITEVEN' || type === 'DIGITODD').length,
