@@ -597,7 +597,7 @@ export default function StrategyTerminal() {
         const result = won ? 'WIN' : lost ? 'LOSS' : 'DRAW';
         const amount = `${latest.pnl > 0 ? '+' : ''}${latest.pnl.toFixed(2)} ${snapshot.currency}`;
         appendMoneyLoaderActivity(`Result: ${result} (${amount})`, won ? 'win' : lost ? 'loss' : 'info');
-        if (won || lost) playOutcomeSound(won ? 'win' : 'loss');
+        // The shared settlement listener above plays the same win/loss sound used by the other bots.
     }, [snapshot.history, validId, appendMoneyLoaderActivity, playOutcomeSound]);
 
     useEffect(() => {

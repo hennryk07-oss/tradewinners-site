@@ -18,6 +18,7 @@ import type { StrategyContractType } from './strategy-signal-evidence';
 import { CapitalEfficiencyGuardian } from './execution-controller';
 import { evaluateBackgroundLayers, type BackgroundLayerResult } from './background-analysis-layers';
 import { type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
+import { selectMoneyLoaderDecision } from './money-loader-decision-engine';
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
 import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from './background-intelligence-coordinator';
 import type { DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
@@ -781,16 +782,33 @@ export class StrategyBotSession {
         const instantFlashUnder8 = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 8;
         if (!this.sniperParity && this.strategyId !== 'rise-fall' && !instantFlashUnder8 && Date.now() - this.lastProposalAt < (this.riskNamespace === 'hybrid-even-odd' ? HYBRID_ENTRY_COOLDOWN_MS : COOLDOWN_MS)) return;
         const allMarkets = this.scanner.snapshot();
-        // Each of the 13 Money Loader markets is assessed independently. A market is
-        // eligible only after a bounded 30-tick sample and a strict majority above 50%.
+        // The private Money Loader decision selector compares all subscribed
+        // volatility markets on every live tick. It combines digit-recognition
+        // integrity, picker ranking, repetition metrics and parity stability;
+        // only the strongest fresh, Deriv-verified market can request a quote.
         if (moneyLoaderParityBot && liveSymbol) {
-            const parityWindow = this.scanner.getSamples(liveSymbol).slice(-60);
-            if (parityWindow.length < 30) { this.phase = 'SCANNING'; this.lastReason = liveSymbol + ': collecting the minimum live parity sample; no weak signal will be traded.'; return; }
-            const evenCount = parityWindow.reduce((count, sample) => count + (sample.digit % 2 === 0 ? 1 : 0), 0);
-            const evenRate = evenCount / parityWindow.length;
-            if (evenRate === 0.5) { this.phase = 'SCANNING'; this.lastReason = liveSymbol + ': parity is tied at 50%; standing aside and scanning the other indices.'; return; }
-            this.parityContract = evenRate > 0.5 ? 'DIGITEVEN' : 'DIGITODD';
-            this.selectedContractType = this.parityContract;
+            const decision = selectMoneyLoaderDecision(allMarkets.map(item => ({
+                symbol: item.symbol,
+                samples: this.scanner.getSamples(item.symbol),
+                availableContracts: item.availableContracts,
+                connection: item.connection,
+            })));
+            if (!decision.selected) {
+                this.phase = 'SCANNING';
+                this.lastReason = decision.reason === 'NO_FRESH_MARKET'
+                    ? 'Scanning all volatility indices for enough fresh validated ticks.'
+                    : decision.reason === 'NO_STRICT_MAJORITY'
+                        ? 'No market has a strict Even/Odd majority above 50%; standing aside.'
+                        : 'Waiting for a market with a Deriv-verified contract matching its strongest parity.';
+                return;
+            }
+            if (decision.selected.symbol !== liveSymbol) {
+                this.phase = 'SCANNING';
+                this.lastReason = 'Comparing fresh market signals and waiting for the selected strongest index to update.';
+                return;
+            }
+            this.parityContract = decision.selected.contractType;
+            this.selectedContractType = decision.selected.contractType;
         }
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
         const minimumSamples = moneyLoaderParityBot ? 30 : parityLiveDigitBot || this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 1 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
