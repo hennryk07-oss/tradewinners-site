@@ -130,8 +130,8 @@ const router = createBrowserRouter(
             <Route path='classic-bot' element={<Navigate to='/lite-bot' replace />} />
             <Route path='trading' element={<BotDashboardFrame><ExpertTradingTerminal /></BotDashboardFrame>} />
             <Route path='sarah-ai' element={<BotDashboardFrame><SarahAIDashboard /></BotDashboardFrame>} />
-            <Route path='candlestick-ai' element={<Navigate to='/money-loader' replace />} />
-            <Route path='money-loader' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
+            <Route path='candlestick-ai' element={<Navigate to='/' replace />} />
+            <Route path='money-loader' element={<Navigate to='/' replace />} />
             <Route path='raise-fall' element={<Navigate to='/trading' replace />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
@@ -160,7 +160,7 @@ function App() {
                 '/smart-trader', '/even-odd', '/diamond-even', '/bots/sniper-direct',
                 '/speed-bot', '/spin-bot', '/only-up-only-down-robot', '/robot-bot',
                 '/sniper-digit-match', '/trading', '/raise-fall', '/funds',
-                '/quantum-ai', '/deriv-pattern-trader', '/candlestick-ai', '/money-loader', '/xml-bot', '/lite-bot', '/classic-bot',
+                '/quantum-ai', '/deriv-pattern-trader', '/xml-bot', '/lite-bot', '/classic-bot',
             ]);
             const requestedBotReturnTo = smartTraderAuthorizationPending
                 ? (smartTraderReturnTo && allowedBotRoutes.has(smartTraderReturnTo) ? smartTraderReturnTo : '/smart-trader')
