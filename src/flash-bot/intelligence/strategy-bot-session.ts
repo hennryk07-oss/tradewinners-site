@@ -820,22 +820,9 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
-        if (moneyLoaderParityBot) {
-            // Run the shared background intelligence stack (digit recognition, repetition,
-            // AI ranking and Sniper target analysis) on a capped sample. It is advisory;
-            // the strict parity threshold and Deriv quote/risk checks remain authoritative.
-            const intelligence = runBackgroundIntelligence(samples.slice(-120), {
-                strategyId: 'parity', connected: this.connected, portfolioReady: this.portfolioReady,
-                liveTick: this.active && Date.now() - this.lastLiveTickAt <= 3000, diamondParity: true,
-            });
-            const parity = intelligence.backgroundDigitAnalysis.evenOddEngine;
-            const selectedRate = this.parityContract === 'DIGITEVEN' ? parity.evenRate : parity.oddRate;
-            if (intelligence.backgroundDigitAnalysis.digitRecognition.validSamples < 30 || selectedRate <= 0.5) {
-                this.phase = 'SCANNING';
-                this.lastReason = market.symbol + ': Sniper Target Analysis rejected a weak parity signal; scanning the remaining indices.';
-                return;
-            }
-        }
+        // Repetition, digit recognition and AI ranking are published by the single
+        // background-intelligence coordinator. They are advisory only and must not
+        // run a second time here or delay the authenticated quote/execution path.
         if (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') {
             const latest = samples[samples.length - 1];
             const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
@@ -1177,9 +1164,15 @@ export class StrategyBotSession {
             const parityWindow = latestSamples.slice(-60);
             const evenRate = parityWindow.length ? parityWindow.filter(sample => sample.digit % 2 === 0).length / parityWindow.length : 0;
             const selectedRate = selectedParity === 'DIGITEVEN' ? evenRate : 1 - evenRate;
+            // A newer genuine tick may arrive while Deriv returns the proposal.
+            // Accept forward movement of at most two seconds; never require the
+            // original tick to remain the latest sample.
             const signalStillFresh = Boolean(originalSignal && latestSample &&
-                latestSample.epoch === originalSignal.epoch && latestSample.digit === originalSignal.digit &&
-                Date.now() / 1000 - latestSample.epoch >= -2 && Date.now() / 1000 - latestSample.epoch <= 2);
+                Number.isInteger(latestSample.digit) &&
+                latestSample.epoch >= originalSignal.epoch &&
+                latestSample.epoch - originalSignal.epoch <= 2 &&
+                Date.now() / 1000 - latestSample.epoch >= -2 &&
+                Date.now() / 1000 - latestSample.epoch <= 2);
             const digitMatchesSelection = parityWindow.length >= 30 && selectedRate > 0.5;
             const quoteMatchesSignal = Number.isFinite(quoteSpot) && pending.signalEpoch !== undefined &&
                 Math.abs(quoteSpot - pending.signalEpoch) <= 2 && Math.abs(Date.now() / 1000 - quoteSpot) <= 2;
@@ -1284,7 +1277,7 @@ export class StrategyBotSession {
             (this.strategyId === 'diffx' && (candidate.contractType !== 'DIGITDIFF' || candidate.digitBarrier !== 3 || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'apex' && (candidate.contractType !== 'DIGITOVER' || candidate.digitBarrier !== 3 || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'lite' && (candidate.contractType !== 'DIGITUNDER' || candidate.digitBarrier !== 8 || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
-            (this.strategyId === 'parity' && (!['DIGITEVEN', 'DIGITODD'].includes(candidate.contractType) || candidate.contractType !== pending.parityContract || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
+            (this.strategyId === 'parity' && (!['DIGITEVEN', 'DIGITODD'].includes(candidate.contractType) || (pending.parityContract !== undefined && candidate.contractType !== pending.parityContract) || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'rise-fall' &&
                 (candidate.contractType !== 'CALL' && candidate.contractType !== 'PUT' ||
                  candidate.durationTicks !== (pending.config.durationTicks ?? 5) || candidate.barriers !== undefined)))) {
