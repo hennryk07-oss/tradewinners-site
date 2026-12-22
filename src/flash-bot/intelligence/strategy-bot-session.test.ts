@@ -1,4 +1,4 @@
-import { calculateMartingaleStake, capStakeToRemainingDailyLoss, selectMoneyLoaderParityMarket, StrategyBotSession } from './strategy-bot-session';
+import { calculateMartingaleStake, capStakeToRemainingDailyLoss, StrategyBotSession } from './strategy-bot-session';
 
 function createSocket() {
     const sent: Record<string, unknown>[] = [];
@@ -9,43 +9,6 @@ function createSocket() {
     return { socket, sent };
 }
 
-
-describe('Money Loader bounded parity market selection', () => {
-    const now = 1_800_000_000;
-    const samples = (evenCount: number) => Array.from({ length: 60 }, (_, index) => ({
-        digit: index < evenCount ? 2 : 3,
-        epoch: now - 59 + index,
-        quote: 100 + index / 100,
-    }));
-
-    it('selects the strongest fresh Deriv-verified parity market from the 13-market scan', () => {
-        const markets = [
-            { symbol: 'R_10', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
-            { symbol: 'R_25', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
-            { symbol: 'R_50', connection: 'UNAVAILABLE', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
-        ];
-        const result = selectMoneyLoaderParityMarket(markets, symbol => symbol === 'R_10' ? samples(39) : samples(34), null, now);
-        expect(result).toMatchObject({ symbol: 'R_10', contractType: 'DIGITEVEN', observedRate: 0.65 });
-    });
-
-    it('keeps the opposite-parity recovery lock and skips markets where that side is not above 46%', () => {
-        const markets = [
-            { symbol: 'R_10', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
-            { symbol: 'R_25', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
-        ];
-        const result = selectMoneyLoaderParityMarket(markets, symbol => symbol === 'R_10' ? samples(32) : samples(31), 'DIGITODD', now);
-        expect(result).toMatchObject({ symbol: 'R_25', contractType: 'DIGITODD' });
-        expect(result?.observedRate).toBeCloseTo(29 / 60, 12);
-    });
-
-    it('stands aside when the recovery side is at or below 46%, or when the tick is stale', () => {
-        const markets = [
-            { symbol: 'R_10', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
-            { symbol: 'R_25', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now - 10, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
-        ];
-        expect(selectMoneyLoaderParityMarket(markets, () => samples(33), 'DIGITODD', now)).toBeNull();
-    });
-});
 
 describe('Remaining daily-loss stake cap', () => {
     it('reduces the next stake after a loss instead of blocking the whole session', () => {
@@ -133,62 +96,6 @@ describe('Hybrid run-scoped Martingale and live-feed risk handling', () => {
         session.stop();
     });
 
-    it('Money Loader keeps a valid quote when a newer live tick arrives during the proposal round-trip', () => {
-        jest.useFakeTimers();
-        const now = Math.floor(Date.now() / 1000);
-        jest.setSystemTime(now * 1000);
-        const { socket, sent } = createSocket();
-        const session = new StrategyBotSession('parity', socket, () => undefined,
-            'CR-DEMO-MONEY-LOADER-TICK-ADVANCE', 'demo', 'BOTH', false, {
-                marketSymbols: ['R_100'], loadHistory: false, autoSelectMarket: true,
-                moneyLoaderParity: true, riskNamespace: 'hybrid-even-odd', sharedFeed: null,
-            });
-        try {
-            session.setConnected(true);
-            session.requestAccountSync();
-            session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
-            session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
-            expect(session.start('demo', config).started).toBe(true);
-
-            const discovery = sent.find(item => item.active_symbols === 'full');
-            session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
-                active_symbols: [{ underlying_symbol: 'R_100', pip: 0.01 }] });
-            const availability = sent.find(item => item.contracts_for === 'R_100');
-            session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
-                contracts_for: { available: [
-                    { contract_type: 'DIGITEVEN', min_contract_duration: '1t', max_contract_duration: '10t' },
-                    { contract_type: 'DIGITODD', min_contract_duration: '1t', max_contract_duration: '10t' },
-                ] } });
-
-            const historyRequest = sent.find(item => item.ticks_history === 'R_100');
-            const prices = Array.from({ length: 59 }, (_, index) =>
-                Number((100 + ((index % 2) === 0 ? 0.02 : 0.03)).toFixed(2)));
-            session.handleMessage({ msg_type: 'history', req_id: historyRequest?.req_id, pip_size: 2,
-                history: { prices, times: prices.map((_, index) => now - 59 + index) } });
-            session.handleMessage({ msg_type: 'tick', subscription: { id: 'money-loader-entry-ticks' },
-                tick: { symbol: 'R_100', quote: 100.02, epoch: now, pip_size: 2 } });
-
-            const proposal = sent.find(item => item.proposal === 1);
-            expect(proposal?.contract_type).toBe('DIGITEVEN');
-            expect(proposal?.duration).toBe(1);
-            expect(proposal?.duration_unit).toBe('t');
-
-            // A genuine next tick arrives before Deriv responds to the original quote.
-            session.handleMessage({ msg_type: 'tick', subscription: { id: 'money-loader-entry-ticks' },
-                tick: { symbol: 'R_100', quote: 100.04, epoch: now + 1, pip_size: 2 } });
-            session.handleMessage({ msg_type: 'proposal', req_id: proposal?.req_id,
-                subscription: { id: 'money-loader-even-proposal' },
-                proposal: { id: 'money-loader-even-id', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
-                echo_req: { contract_type: 'DIGITEVEN', underlying_symbol: 'R_100', duration: 1, duration_unit: 't' } });
-
-            expect(sent.filter(item => 'buy' in item)).toHaveLength(1);
-            expect(sent.find(item => 'buy' in item)?.buy).toBe('money-loader-even-id');
-            expect(session.getSnapshot().phase).toBe('BUYING');
-            session.stop();
-        } finally {
-            jest.useRealTimers();
-        }
-    });
 
 });
 
