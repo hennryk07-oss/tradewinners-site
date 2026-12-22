@@ -33,6 +33,7 @@ import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 export function selectMoneyLoaderParityMarket(
     markets: Array<{ symbol: string; connection: string; sampleCount: number; latestEpoch: number | null; availableContracts: string[] }>,
     getSamples: (symbol: string) => TickSample[],
+    preferredContract: 'DIGITEVEN' | 'DIGITODD' | null = null,
     nowSeconds = Date.now() / 1000,
 ): { symbol: string; contractType: 'DIGITEVEN' | 'DIGITODD'; observedRate: number; score: number } | null {
     const candidates = markets.flatMap(market => {
@@ -43,14 +44,13 @@ export function selectMoneyLoaderParityMarket(
         if (window.length < 30) return [];
         const evenRate = window.filter(sample => sample.digit % 2 === 0).length / window.length;
         const oddRate = 1 - evenRate;
-        const contractType = evenRate >= oddRate ? 'DIGITEVEN' : 'DIGITODD';
-        const observedRate = Math.max(evenRate, oddRate);
+        const contractType = preferredContract ?? (evenRate >= oddRate ? 'DIGITEVEN' : 'DIGITODD');
+        const observedRate = contractType === 'DIGITEVEN' ? evenRate : oddRate;
         // The requested 46% floor is applied literally. The independent
         // payout-adjusted quote/holdout checks still decide whether buying is safe.
         if (observedRate <= 0.46) return [];
-        const skew = Math.abs(observedRate - 0.5);
         const depthBonus = Math.min(window.length, 60) / 6000;
-        return [{ symbol: market.symbol, contractType, observedRate, score: skew + depthBonus }];
+        return [{ symbol: market.symbol, contractType, observedRate, score: observedRate + depthBonus }];
     });
     return candidates.sort((a, b) => b.score - a.score || a.symbol.localeCompare(b.symbol))[0] ?? null;
 }
@@ -819,6 +819,7 @@ export class StrategyBotSession {
             const selected = selectMoneyLoaderParityMarket(
                 allMarkets,
                 symbol => this.scanner.getSamples(symbol),
+                this.parityRecoveryContract,
             );
             if (!selected) {
                 this.phase = 'SCANNING';
@@ -1214,7 +1215,7 @@ export class StrategyBotSession {
                 latestSample.epoch - originalSignal.epoch <= 2 &&
                 Date.now() / 1000 - latestSample.epoch >= -2 &&
                 Date.now() / 1000 - latestSample.epoch <= 2);
-            const digitMatchesSelection = parityWindow.length >= 30 && selectedRate > 0.46 && selectedRate >= (selectedParity === 'DIGITEVEN' ? evenRate : 1 - evenRate);
+            const digitMatchesSelection = parityWindow.length >= 30 && selectedRate > 0.46;
             const quoteMatchesSignal = Number.isFinite(quoteSpot) && pending.signalEpoch !== undefined &&
                 Math.abs(quoteSpot - pending.signalEpoch) <= 2 && Math.abs(Date.now() / 1000 - quoteSpot) <= 2;
             if (!selectedParity || !selectedQuote?.id || selectedQuote.streamed !== true || !signalStillFresh || !digitMatchesSelection || !quoteMatchesSignal ||
