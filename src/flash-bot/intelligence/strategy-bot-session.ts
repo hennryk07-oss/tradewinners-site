@@ -24,6 +24,37 @@ import type { DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 
+/**
+ * Money Loader's bounded, event-driven market selector. It only considers
+ * subscribed markets with both one-tick parity contracts verified by Deriv,
+ * at least 30 genuine ticks, and a fresh latest tick. It ranks the strongest
+ * observed parity skew; the quote/payout evaluator remains the final gate.
+ */
+export function selectMoneyLoaderParityMarket(
+    markets: Array<{ symbol: string; connection: string; sampleCount: number; latestEpoch: number | null; availableContracts: string[] }>,
+    getSamples: (symbol: string) => TickSample[],
+    preferredContract: 'DIGITEVEN' | 'DIGITODD' | null = null,
+    nowSeconds = Date.now() / 1000,
+): { symbol: string; contractType: 'DIGITEVEN' | 'DIGITODD'; observedRate: number; score: number } | null {
+    const candidates = markets.flatMap(market => {
+        if (market.connection !== 'SUBSCRIBED' || market.sampleCount < 30 ||
+            !market.availableContracts.includes('DIGITEVEN') || !market.availableContracts.includes('DIGITODD') ||
+            market.latestEpoch === null || nowSeconds - market.latestEpoch < -2 || nowSeconds - market.latestEpoch > 5) return [];
+        const window = getSamples(market.symbol).slice(-60);
+        if (window.length < 30) return [];
+        const evenRate = window.filter(sample => sample.digit % 2 === 0).length / window.length;
+        const oddRate = 1 - evenRate;
+        const contractType = preferredContract ?? (evenRate >= oddRate ? 'DIGITEVEN' : 'DIGITODD');
+        const observedRate = contractType === 'DIGITEVEN' ? evenRate : oddRate;
+        // The requested 46% floor is applied literally. The independent
+        // payout-adjusted quote/holdout checks still decide whether buying is safe.
+        if (observedRate <= 0.46) return [];
+        const depthBonus = Math.min(window.length, 60) / 6000;
+        return [{ symbol: market.symbol, contractType, observedRate, score: observedRate + depthBonus }];
+    });
+    return candidates.sort((a, b) => b.score - a.score || a.symbol.localeCompare(b.symbol))[0] ?? null;
+}
+
 export type StrategyBotConfig = {
     stake: number;
     currency: string;
@@ -781,16 +812,27 @@ export class StrategyBotSession {
         const instantFlashUnder8 = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 8;
         if (!this.sniperParity && this.strategyId !== 'rise-fall' && !instantFlashUnder8 && Date.now() - this.lastProposalAt < (this.riskNamespace === 'hybrid-even-odd' ? HYBRID_ENTRY_COOLDOWN_MS : COOLDOWN_MS)) return;
         const allMarkets = this.scanner.snapshot();
-        // Each of the 13 Money Loader markets is assessed independently. A market is
-        // eligible only after a bounded 30-tick sample and a strict majority above 50%.
+        // All 13 indices are streamed concurrently. Choose the strongest fresh,
+        // Deriv-verified market from bounded samples; only its own live tick can
+        // initiate a quote, so a weak current index is skipped rather than forced.
         if (moneyLoaderParityBot && liveSymbol) {
-            const parityWindow = this.scanner.getSamples(liveSymbol).slice(-60);
-            if (parityWindow.length < 30) { this.phase = 'SCANNING'; this.lastReason = liveSymbol + ': collecting the minimum live parity sample; no weak signal will be traded.'; return; }
-            const evenCount = parityWindow.reduce((count, sample) => count + (sample.digit % 2 === 0 ? 1 : 0), 0);
-            const evenRate = evenCount / parityWindow.length;
-            if (evenRate === 0.5) { this.phase = 'SCANNING'; this.lastReason = liveSymbol + ': parity is tied at 50%; standing aside and scanning the other indices.'; return; }
-            this.parityContract = evenRate > 0.5 ? 'DIGITEVEN' : 'DIGITODD';
-            this.selectedContractType = this.parityContract;
+            const selected = selectMoneyLoaderParityMarket(
+                allMarkets,
+                symbol => this.scanner.getSamples(symbol),
+                this.parityRecoveryContract,
+            );
+            if (!selected) {
+                this.phase = 'SCANNING';
+                this.lastReason = 'Money Loader is checking all 13 live indices. No fresh market passed the bounded parity and Deriv contract checks; standing aside.';
+                return;
+            }
+            if (selected.symbol !== liveSymbol) {
+                this.phase = 'SCANNING';
+                this.lastReason = 'Money Loader selected the strongest eligible market ' + selected.symbol + '; waiting for its next fresh live tick.';
+                return;
+            }
+            this.parityContract = selected.contractType;
+            this.selectedContractType = selected.contractType;
         }
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
         const minimumSamples = moneyLoaderParityBot ? 30 : parityLiveDigitBot || this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 1 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
@@ -1173,7 +1215,7 @@ export class StrategyBotSession {
                 latestSample.epoch - originalSignal.epoch <= 2 &&
                 Date.now() / 1000 - latestSample.epoch >= -2 &&
                 Date.now() / 1000 - latestSample.epoch <= 2);
-            const digitMatchesSelection = parityWindow.length >= 30 && selectedRate > 0.5;
+            const digitMatchesSelection = parityWindow.length >= 30 && selectedRate > 0.46;
             const quoteMatchesSignal = Number.isFinite(quoteSpot) && pending.signalEpoch !== undefined &&
                 Math.abs(quoteSpot - pending.signalEpoch) <= 2 && Math.abs(Date.now() / 1000 - quoteSpot) <= 2;
             if (!selectedParity || !selectedQuote?.id || selectedQuote.streamed !== true || !signalStillFresh || !digitMatchesSelection || !quoteMatchesSignal ||
