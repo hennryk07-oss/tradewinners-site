@@ -34,7 +34,8 @@ describe('Money Loader bounded parity market selection', () => {
             { symbol: 'R_25', connection: 'SUBSCRIBED', sampleCount: 60, latestEpoch: now, availableContracts: ['DIGITEVEN', 'DIGITODD'] },
         ];
         const result = selectMoneyLoaderParityMarket(markets, symbol => symbol === 'R_10' ? samples(32) : samples(31), 'DIGITODD', now);
-        expect(result).toMatchObject({ symbol: 'R_25', contractType: 'DIGITODD', observedRate: 0.48333333333333334 });
+        expect(result).toMatchObject({ symbol: 'R_25', contractType: 'DIGITODD' });
+        expect(result?.observedRate).toBeCloseTo(29 / 60, 12);
     });
 
     it('stands aside when the recovery side is at or below 46%, or when the tick is stale', () => {
