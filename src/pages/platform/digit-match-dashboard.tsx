@@ -132,7 +132,7 @@ export default function DigitMatchDashboard() {
         auth = await refreshAccessToken(auth.refresh_token, APP_ID);
       }
       authToken.current = auth.access_token;
-      let accounts;
+      let accounts: DerivAccount[];
       try { accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token); }
       catch (fetchError) {
         if (!(fetchError instanceof Error) || !/401/.test(fetchError.message) || !auth.refresh_token) throw fetchError;
