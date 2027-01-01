@@ -132,7 +132,14 @@ export default function DigitMatchDashboard() {
         auth = await refreshAccessToken(auth.refresh_token, APP_ID);
       }
       authToken.current = auth.access_token;
-      const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      let accounts;
+      try { accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token); }
+      catch (fetchError) {
+        if (!(fetchError instanceof Error) || !/401/.test(fetchError.message) || !auth.refresh_token) throw fetchError;
+        auth = await refreshAccessToken(auth.refresh_token, APP_ID);
+        authToken.current = auth.access_token;
+        accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      }
       const selected = accounts.find(item => item.account_type === 'demo' && item.account_id === localStorage.getItem('active_loginid'))
         || accounts.find(item => item.account_type === 'demo');
       if (!selected) throw new Error('No Deriv Demo account with trading authorization was found.');
