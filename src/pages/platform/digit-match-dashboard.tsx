@@ -3,7 +3,7 @@ import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import {
   analyzeSniperTargets, buildDigitMatchProposalRequest, normalizeSniperTicks,
-  recognizeLastDigit, SNIPER_MARKETS, type DigitProposal, type SniperTick,
+  recognizeLastDigit, supportsOneTickDigitMatch, SNIPER_MARKETS, type DigitProposal, type SniperTick,
 } from '@/sniper-digit-match/engine';
 import './sniper-digit-match.scss';
 import './smart-trader.scss';
@@ -35,6 +35,7 @@ export default function DigitMatchDashboard() {
   const [wins, setWins] = useState(0);
   const [losses, setLosses] = useState(0);
   const [openContract, setOpenContract] = useState<string | null>(null);
+  const [digitMatchAvailable, setDigitMatchAvailable] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const authToken = useRef<string>('');
   const ticksRef = useRef<SniperTick[]>([]);
@@ -139,6 +140,7 @@ export default function DigitMatchDashboard() {
         setStatus('Deriv Demo connected. Loading genuine market history and account balance.');
         send({ balance: 1, subscribe: 1, req_id: 2 });
         send({ ticks_history: market, count: 700, end: 'latest', style: 'ticks', subscribe: 1, req_id: 3 });
+        send({ contracts_for: market, req_id: 4 });
       };
       ws.onmessage = event => {
         if (socket.current !== ws) return;
@@ -151,6 +153,11 @@ export default function DigitMatchDashboard() {
           }
           setError(String(message.error.message || 'Deriv returned an error.'));
           return;
+        }
+        if (message.msg_type === 'contracts_for' && message.contracts_for) {
+          const available = supportsOneTickDigitMatch(message.contracts_for.available || []);
+          setDigitMatchAvailable(available);
+          if (!available) setStatus('This market does not confirm one-tick DIGITMATCH availability. No trades will be sent.');
         }
         if (message.msg_type === 'balance' && message.balance) {
           setBalance(Number(message.balance.balance)); setCurrency(String(message.balance.currency || selected.currency));
@@ -274,6 +281,7 @@ export default function DigitMatchDashboard() {
 
   const start = async () => {
     if (!account || !connected) { setError('Connect a Deriv Demo account first.'); return; }
+    if (!digitMatchAvailable) { setError('Deriv has not confirmed one-tick DIGITMATCH availability for this market.'); return; }
     const amount = Number(stake), target = Number(takeProfit), loss = Number(stopLoss), limit = Number(maxTrades);
     if (!Number.isFinite(amount) || amount <= 0 || amount > 1000 || (balance !== null && amount > balance) ||
         !Number.isFinite(target) || target <= 0 || !Number.isFinite(loss) || loss <= 0 ||
@@ -290,7 +298,7 @@ export default function DigitMatchDashboard() {
     if (activeRef.current || openContractRef.current) return;
     setMarket(value); ticksRef.current = []; setTicks([]); setLatestDigit(null); setCandidate(null); sequence.current = 0; pipSizeRef.current = null;
     if (connected) {
-      try { send({ forget_all: 'ticks' }); send({ ticks_history: value, count: 700, end: 'latest', style: 'ticks', subscribe: 1, req_id: 3 }); }
+      try { send({ forget_all: 'ticks' }); send({ ticks_history: value, count: 700, end: 'latest', style: 'ticks', subscribe: 1, req_id: 3 }); send({ contracts_for: value, req_id: 4 }); setDigitMatchAvailable(false); }
       catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not switch market.'); }
     }
   };
@@ -314,7 +322,7 @@ export default function DigitMatchDashboard() {
         <label>MAXIMUM TRADES<input type='number' min='1' max='20' step='1' value={maxTrades} disabled={active} onChange={event => setMaxTrades(event.target.value)} /></label>
       </section>
       <div className='speed-bot-dashboard__actions'>
-        <button type='button' className='is-start' onClick={() => void start()} disabled={!connected || active || connecting || Boolean(openContract)}>▶ START</button>
+        <button type='button' className='is-start' onClick={() => void start()} disabled={!connected || !digitMatchAvailable || active || connecting || Boolean(openContract)}>▶ START</button>
         <button type='button' className='is-stop' onClick={stop} disabled={!active}>■ STOP</button>
       </div>
       {error && <p role='alert' className='speed-bot-dashboard__error'>{error}</p>}
