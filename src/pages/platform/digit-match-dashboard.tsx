@@ -325,6 +325,7 @@ export default function DigitMatchDashboard() {
     return () => {
       window.removeEventListener('seven7-deriv-authorized', restore);
       if (activeRef.current) void stopSessionRef.current('Dashboard closed.');
+      if (openContractRef.current && accountRef.current) { try { localStorage.setItem('seven7-digit-match:' + accountRef.current.account_id + ':reconcile', '1'); } catch { /* Keep the next connection fail-safe when storage is available. */ } }
       const ws = socket.current; socket.current = null; ws?.close();
     };
   }, []);
