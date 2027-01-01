@@ -200,7 +200,7 @@ export default function DigitMatchDashboard() {
             try { return { quote, epoch: Number(times[i]), digit: recognizeLastDigit(quote, pip) }; } catch { return null; }
           }).filter((item): item is SniperTick => Boolean(item && Number.isFinite(item.quote) && Number.isSafeInteger(item.epoch)));
           ticksRef.current = normalizeSniperTicks(parsed, 700);
-          setTicks(ticksRef.current); setLatestDigit(ticksRef.current.at(-1)?.digit ?? null);
+          setTicks(ticksRef.current); setLatestDigit(ticksRef.current.length ? ticksRef.current[ticksRef.current.length - 1].digit : null);
           setStatus('Historical ticks loaded. Waiting for the live stream to complete the evidence window.');
         }
         if (message.msg_type === 'tick' && message.tick) {
