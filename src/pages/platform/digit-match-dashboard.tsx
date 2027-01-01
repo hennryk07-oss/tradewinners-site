@@ -1,0 +1,317 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
+import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
+import {
+  analyzeSniperTargets, buildDigitMatchProposalRequest, normalizeSniperTicks,
+  recognizeLastDigit, SNIPER_MARKETS, type DigitProposal, type SniperTick,
+} from '@/sniper-digit-match/engine';
+import './sniper-digit-match.scss';
+import './smart-trader.scss';
+
+const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
+const money = (value: number, currency: string) => (value > 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
+type Candidate = { digit: number; conservativeExpectedNet: number | null; holdoutRate: number; reason: string };
+type HistoryItem = { id: string; digit: number; pnl: number; status: string };
+
+export default function DigitMatchDashboard() {
+  const [account, setAccount] = useState<DerivAccount | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [active, setActive] = useState(false);
+  const [market, setMarket] = useState<string>('R_50');
+  const [stake, setStake] = useState('0.35');
+  const [takeProfit, setTakeProfit] = useState('8');
+  const [stopLoss, setStopLoss] = useState('10');
+  const [maxTrades, setMaxTrades] = useState('20');
+  const [balance, setBalance] = useState<number | null>(null);
+  const [currency, setCurrency] = useState('USD');
+  const [ticks, setTicks] = useState<SniperTick[]>([]);
+  const [latestDigit, setLatestDigit] = useState<number | null>(null);
+  const [candidate, setCandidate] = useState<Candidate | null>(null);
+  const [status, setStatus] = useState('Connect your Deriv Demo account to begin.');
+  const [error, setError] = useState('');
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [net, setNet] = useState(0);
+  const [wins, setWins] = useState(0);
+  const [losses, setLosses] = useState(0);
+  const [openContract, setOpenContract] = useState<string | null>(null);
+  const socket = useRef<WebSocket | null>(null);
+  const authToken = useRef<string>('');
+  const ticksRef = useRef<SniperTick[]>([]);
+  const sequence = useRef(0);
+  const proposalBatch = useRef<{ pending: number; byDigit: Partial<Record<number, DigitProposal>>; requestDigits: Map<number, number> } | null>(null);
+  const scanning = useRef(false);
+  const sessionStarted = useRef(false);
+  const seenContracts = useRef(new Set<string>());
+  const lastScanSequence = useRef(0);
+  const sessionNet = useRef(0);
+
+  const send = useCallback((payload: Record<string, unknown>) => {
+    const ws = socket.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) throw new Error('Deriv connection is not ready.');
+    ws.send(JSON.stringify(payload));
+  }, []);
+
+  const callApi = useCallback(async (path: string, body: Record<string, unknown>) => {
+    const response = await fetch(path, {
+      method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + authToken.current },
+      credentials: 'same-origin', body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Digit Match service returned ' + response.status + '.');
+    return data as Record<string, unknown>;
+  }, []);
+
+  const stopSession = useCallback(async (reason: string) => {
+    setActive(false);
+    sessionStarted.current = false;
+    scanning.current = false;
+    try {
+      if (account) await callApi('/api/digit-match/session/demo/stop', { account_id: account.account_id });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not stop the Python session.');
+    }
+    setStatus(reason + ' Existing contracts remain monitored until settlement.');
+  }, [account, callApi]);
+
+  const requestProposalBatch = useCallback((selectedAccount: DerivAccount) => {
+    if (scanning.current || openContract || ticksRef.current.length < 500 || sequence.current - lastScanSequence.current < 25) return;
+    scanning.current = true;
+    lastScanSequence.current = sequence.current;
+    const batch = { pending: 10, byDigit: {} as Partial<Record<number, DigitProposal>>, requestDigits: new Map<number, number>() };
+    proposalBatch.current = batch;
+    for (let digit = 0; digit <= 9; digit++) {
+      const reqId = 7000 + digit;
+      batch.requestDigits.set(reqId, digit);
+      send({ ...buildDigitMatchProposalRequest({ symbol: market, stake: Number(stake), currency: selectedAccount.currency, digit: digit as 0|1|2|3|4|5|6|7|8|9 }), req_id: reqId });
+    }
+    setStatus('Evaluating all ten digits against fresh one-tick Deriv payouts.');
+  }, [market, stake, openContract, send]);
+
+  const connect = useCallback(async () => {
+    if (connecting) return;
+    setConnecting(true); setError('');
+    try {
+      let auth = getAuthInfo();
+      if (!auth?.access_token) {
+        sessionStorage.setItem('seven7_strategy_return_to', '/digit-match');
+        await initiateLogin({ clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' });
+        return;
+      }
+      if (auth.expires_at && Date.now() >= auth.expires_at * 1000 - 30000) {
+        if (!auth.refresh_token) throw new Error('Deriv session expired. Reconnect and authorize again.');
+        auth = await refreshAccessToken(auth.refresh_token, APP_ID);
+      }
+      authToken.current = auth.access_token;
+      const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      const selected = accounts.find(item => item.account_type === 'demo' && item.account_id === localStorage.getItem('active_loginid'))
+        || accounts.find(item => item.account_type === 'demo');
+      if (!selected) throw new Error('No Deriv Demo account with trading authorization was found.');
+      const url = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, selected.account_id);
+      const ws = new WebSocket(url);
+      socket.current = ws;
+      ws.onopen = () => {
+        if (socket.current !== ws) return;
+        setAccount(selected); setCurrency(selected.currency); setConnected(true); setConnecting(false);
+        setStatus('Deriv Demo connected. Loading genuine market history and account balance.');
+        send({ balance: 1, subscribe: 1, req_id: 2 });
+        send({ ticks_history: market, count: 700, end: 'latest', style: 'ticks', subscribe: 1, req_id: 3 });
+      };
+      ws.onmessage = event => {
+        if (socket.current !== ws) return;
+        let message: Record<string, any>;
+        try { message = JSON.parse(String(event.data)); } catch { return; }
+        if (message.error) {
+          if (proposalBatch.current && message.echo_req?.req_id >= 7000) {
+            proposalBatch.current.pending--;
+            if (proposalBatch.current.pending <= 0) { proposalBatch.current = null; scanning.current = false; }
+          }
+          setError(String(message.error.message || 'Deriv returned an error.'));
+          return;
+        }
+        if (message.msg_type === 'balance' && message.balance) {
+          setBalance(Number(message.balance.balance)); setCurrency(String(message.balance.currency || selected.currency));
+        }
+        if (message.msg_type === 'history' && message.history) {
+          const prices: string[] = message.history.prices || [];
+          const times: number[] = message.history.times || [];
+          const pip = Math.max(0, ...prices.map(value => (String(value).split('.')[1] || '').length));
+          const parsed = prices.map((value, i) => {
+            const quote = Number(value);
+            try { return { quote, epoch: Number(times[i]), digit: recognizeLastDigit(quote, pip) }; } catch { return null; }
+          }).filter((item): item is SniperTick => Boolean(item && Number.isFinite(item.quote) && Number.isSafeInteger(item.epoch)));
+          ticksRef.current = normalizeSniperTicks(parsed, 700);
+          setTicks(ticksRef.current); setLatestDigit(ticksRef.current.at(-1)?.digit ?? null);
+          setStatus('Historical ticks loaded. Waiting for the live stream to complete the evidence window.');
+        }
+        if (message.msg_type === 'tick' && message.tick) {
+          const rawQuote = String(message.tick.quote);
+          const pip = (rawQuote.split('.')[1] || '').length;
+          try {
+            const next = { quote: Number(message.tick.quote), epoch: Number(message.tick.epoch), digit: recognizeLastDigit(Number(message.tick.quote), pip) };
+            ticksRef.current = normalizeSniperTicks([...ticksRef.current, next], 700);
+            sequence.current++;
+            setTicks(ticksRef.current); setLatestDigit(next.digit);
+            if (active && account) requestProposalBatch(account);
+          } catch { /* Invalid quotes are ignored; only broker ticks enter the analysis window. */ }
+        }
+        if (message.msg_type === 'proposal' && message.proposal) {
+          const batch = proposalBatch.current;
+          const reqId = Number(message.echo_req?.req_id);
+          const digit = batch?.requestDigits.get(reqId);
+          if (batch && digit !== undefined) {
+            const proposal = message.proposal;
+            batch.byDigit[digit] = {
+              id: String(proposal.id), contract_type: String(proposal.contract_type),
+              underlying_symbol: String(proposal.underlying), barrier: String(proposal.barrier),
+              ask_price: Number(proposal.ask_price), payout: Number(proposal.payout),
+              spot_time: Number(proposal.spot_time), valid_to: proposal.valid_to == null ? null : Number(proposal.valid_to),
+            };
+            batch.pending--;
+            if (batch.pending === 0) {
+              const analysis = analyzeSniperTargets({
+                ticks: ticksRef.current, proposals: batch.byDigit, mode: 'single',
+                minimumSamples: 500, maximumSamples: 700, maximumTargets: 1,
+                symbol: market, stake: Number(stake), nowEpoch: Math.floor(Date.now() / 1000),
+              });
+              const best = analysis.selectedTargets[0];
+              setCandidate(best ? { digit: best.digit, conservativeExpectedNet: best.conservativeExpectedNet, holdoutRate: best.holdoutRate, reason: best.reason } : null);
+              scanning.current = false; proposalBatch.current = null;
+              if (best && active && account && !openContract) {
+                void (async () => {
+                  try {
+                    if (!sessionStarted.current) {
+                      await callApi('/api/digit-match/session/demo/start', { account_id: account.account_id });
+                      sessionStarted.current = true;
+                    }
+                    const id = 'dm_' + account.account_id + '_' + Date.now() + '_' + best.digit;
+                    setStatus('Qualified digit ' + best.digit + ' found. Submitting one risk-gated Demo contract.');
+                    const result = await callApi('/api/digit-match/execute/demo', {
+                      account_id: account.account_id, symbol: market, contract_type: 'DIGITMATCH',
+                      stake: Number(stake), duration: 1, duration_unit: 't', barrier: best.digit,
+                      idempotency_key: id, signal_id: 'sig_' + id, max_trades_per_session: Number(maxTrades),
+                    });
+                    const contractId = String(result.contract_id || '');
+                    if (!contractId) throw new Error('The engine did not confirm a contract ID. Reconcile the Deriv account before retrying.');
+                    seenContracts.current.add(contractId); setOpenContract(contractId);
+                    send({ proposal_open_contract: 1, contract_id: Number(contractId), subscribe: 1, req_id: 90 });
+                    setStatus('Digit Match contract confirmed by the execution engine. Monitoring broker settlement.');
+                  } catch (cause) {
+                    setError(cause instanceof Error ? cause.message : 'Digit Match execution failed safely.');
+                    setStatus('No new trade until the previous execution result is reconciled.');
+                  }
+                })();
+              } else {
+                setStatus('No digit passed the independent holdout and live payout checks. Waiting for more genuine ticks.');
+              }
+            }
+          }
+        }
+        if (message.msg_type === 'proposal_open_contract' && message.proposal_open_contract) {
+          const contract = message.proposal_open_contract;
+          if (contract.is_sold || contract.status === 'won' || contract.status === 'lost') {
+            const id = String(contract.contract_id);
+            if (seenContracts.current.has(id)) {
+              seenContracts.current.delete(id); setOpenContract(null);
+              const pnl = Number(contract.profit || 0);
+              setHistory(current => [{ id, digit: Number(contract.barrier), pnl, status: String(contract.status || 'settled') }, ...current].slice(0, 20));
+              setNet(current => current + pnl); sessionNet.current += pnl;
+              if (pnl > 0) setWins(current => current + 1); else if (pnl < 0) setLosses(current => current + 1);
+              if (sessionNet.current >= Number(takeProfit)) void stopSession('Take-profit target reached.');
+              else if (sessionNet.current <= -Number(stopLoss)) void stopSession('Stop-loss limit reached.');
+              else if (history.length + 1 >= Number(maxTrades)) void stopSession('Maximum trade count reached.');
+              else setStatus('Contract settled by Deriv. Waiting for the next qualified digit.');
+            }
+          }
+        }
+      };
+      ws.onerror = () => { if (socket.current === ws) { setConnected(false); setConnecting(false); setStatus('Deriv connection error. Trading paused.'); } };
+      ws.onclose = () => { if (socket.current === ws) { setConnected(false); setActive(false); setConnecting(false); setStatus('Deriv disconnected. Reconnect and reconcile before restarting.'); } };
+    } catch (cause) {
+      setConnecting(false); setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv Demo.');
+    }
+  }, [connecting, market, send, active, account, requestProposalBatch, callApi, openContract, takeProfit, stopLoss, maxTrades, history.length, stopSession]);
+
+  useEffect(() => {
+    const restore = () => { if (!account && !connecting) void connect(); };
+    window.addEventListener('seven7-deriv-authorized', restore);
+    return () => {
+      window.removeEventListener('seven7-deriv-authorized', restore);
+      if (active) void stopSession('Dashboard closed.');
+      const ws = socket.current; socket.current = null; ws?.close();
+    };
+  }, [account, connecting, connect, active, stopSession]);
+
+  const start = async () => {
+    if (!account || !connected) { setError('Connect a Deriv Demo account first.'); return; }
+    const amount = Number(stake), target = Number(takeProfit), loss = Number(stopLoss), limit = Number(maxTrades);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000 || (balance !== null && amount > balance) ||
+        !Number.isFinite(target) || target <= 0 || !Number.isFinite(loss) || loss <= 0 ||
+        !Number.isInteger(limit) || limit < 1 || limit > 20) {
+      setError('Enter a valid stake within your balance, positive profit/loss limits, and a trade limit from 1 to 20.'); return;
+    }
+    sessionNet.current = 0; setNet(0); setWins(0); setLosses(0); setHistory([]); setCandidate(null); setError('');
+    sessionStarted.current = false; setActive(true);
+    setStatus('Digit Match is active. Building a 500-tick evidence window before requesting any purchase.');
+  };
+
+  const stop = () => { setActive(false); void stopSession('Stopped by you.'); };
+  const changeMarket = (value: string) => {
+    if (active || openContract) return;
+    setMarket(value); ticksRef.current = []; setTicks([]); setLatestDigit(null); setCandidate(null); sequence.current = 0;
+    if (connected) {
+      try { send({ forget_all: 'ticks' }); send({ ticks_history: value, count: 700, end: 'latest', style: 'ticks', subscribe: 1, req_id: 3 }); }
+      catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not switch market.'); }
+    }
+  };
+
+  return (
+    <main className='speed-bot-dashboard'>
+      <header className='speed-bot-dashboard__header'>
+        <div><small>SEVEN 7 · AI TRADING WORKSPACE</small><h1>DIGIT MATCH</h1><p>0–9 INTELLIGENCE · SINGLE TARGET · ONE-TICK DIGITMATCH</p></div>
+        <div className={connected ? 'speed-bot-dashboard__connection is-live' : 'speed-bot-dashboard__connection'}><i />{connected ? 'DERIV DEMO CONNECTED' : connecting ? 'CONNECTING' : 'OFFLINE'}</div>
+      </header>
+      <section className='speed-bot-dashboard__account'>
+        <div><small>DERIV DEMO BALANCE</small><strong>{balance === null ? '—' : balance.toFixed(2) + ' ' + currency}</strong><span>{account?.account_id || 'Connect your Demo account'}</span></div>
+        <button type='button' onClick={() => void connect()} disabled={connecting || connected}>{connected ? 'CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button>
+      </section>
+      <section className='speed-bot-dashboard__settings'>
+        <label>ACCOUNT MODE<select value='demo' disabled><option value='demo'>Demo · initial testing</option></select></label>
+        <label>VOLATILITY MARKET<select value={market} disabled={active || Boolean(openContract)} onChange={event => changeMarket(event.target.value)}>{SNIPER_MARKETS.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+        <label>STAKE ({currency})<input type='number' min='0.35' step='0.01' value={stake} disabled={active} onChange={event => setStake(event.target.value)} /></label>
+        <label>TAKE PROFIT ({currency})<input type='number' min='0.01' step='0.01' value={takeProfit} disabled={active} onChange={event => setTakeProfit(event.target.value)} /></label>
+        <label>STOP LOSS ({currency})<input type='number' min='0.01' step='0.01' value={stopLoss} disabled={active} onChange={event => setStopLoss(event.target.value)} /></label>
+        <label>MAXIMUM TRADES<input type='number' min='1' max='20' step='1' value={maxTrades} disabled={active} onChange={event => setMaxTrades(event.target.value)} /></label>
+      </section>
+      <div className='speed-bot-dashboard__actions'>
+        <button type='button' className='is-start' onClick={() => void start()} disabled={!connected || active || connecting || Boolean(openContract)}>▶ START</button>
+        <button type='button' className='is-stop' onClick={stop} disabled={!active}>■ STOP</button>
+      </div>
+      {error && <p role='alert' className='speed-bot-dashboard__error'>{error}</p>}
+      <p className='speed-bot-dashboard__waiting'>{status}</p>
+      <section className='speed-bot-dashboard__scanner'>
+        <small>LIVE DIGIT INTELLIGENCE</small>
+        <h2>{active ? 'ANALYSING 0–9 DIGITS' : 'STANDBY'}</h2>
+        <p>{ticks.length} genuine Deriv ticks collected · latest digit <strong>{latestDigit ?? '—'}</strong></p>
+        <span>ONE-TICK DIGITMATCH · ONE QUALIFIED TARGET AT A TIME</span>
+      </section>
+      <section className='speed-bot-dashboard__execution'>
+        <div className='speed-bot-dashboard__execution-head'><small>QUALIFIED TARGET</small><span>{candidate ? 'SIGNAL FOUND' : 'WAITING'}</span></div>
+        {candidate ? <p>Digit {candidate.digit} · forward holdout {(candidate.holdoutRate * 100).toFixed(1)}% · expected net {candidate.conservativeExpectedNet?.toFixed(3) ?? '—'} {currency}</p> : <p>No digit is selected until independent forward-test evidence and a fresh Deriv payout both qualify.</p>}
+        {openContract && <p>OPEN CONTRACT · {openContract}</p>}
+      </section>
+      <section className='speed-bot-dashboard__stats'>
+        <article><small>SESSION TRADES</small><strong>{history.length}</strong></article>
+        <article><small>WINS</small><strong className='is-win-text'>{wins}</strong></article>
+        <article><small>LOSSES</small><strong className='is-loss-text'>{losses}</strong></article>
+        <article><small>NET P / L</small><strong className={net >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(net, currency)}</strong></article>
+      </section>
+      <section className='speed-bot-dashboard__market'><div><small>LIVE MARKET · {market}</small><strong>{latestDigit ?? '—'}</strong></div><div><small>ROLLING WINDOW</small><strong>{ticks.length} / 700</strong></div></section>
+      <section className='speed-bot-dashboard__history'>
+        <div className='speed-bot-dashboard__history-head'><small>SETTLED DIGIT MATCH CONTRACTS</small><span>{history.length} RECORDS</span></div>
+        {history.length ? history.map(item => <div className='speed-bot-dashboard__history-row' key={item.id}><span>DIGITMATCH {item.digit} · {item.status}</span><strong className={item.pnl >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(item.pnl, currency)}</strong></div>) : <p>No settled contracts yet.</p>}
+      </section>
+      <footer className='speed-bot-dashboard__footer'>SEVEN 7 · DIGIT MATCH · DEMO EXECUTION ONLY</footer>
+    </main>
+  );
+}
