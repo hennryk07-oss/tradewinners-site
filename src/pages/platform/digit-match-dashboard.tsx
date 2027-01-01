@@ -122,6 +122,8 @@ export default function DigitMatchDashboard() {
   const connect = useCallback(async () => {
     if (connecting) return;
     setConnecting(true); setError('');
+    scanning.current = false; proposalBatch.current = null;
+    setPortfolioReady(false); setDigitMatchAvailable(false);
     try {
       let auth = getAuthInfo();
       if (!auth?.access_token) {
