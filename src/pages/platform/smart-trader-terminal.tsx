@@ -1078,7 +1078,7 @@ const SmartTrader = () => {
                 void (async () => {
                     let auth = getAuthInfo();
                     if (!auth?.access_token) throw new Error('Deriv login expired. Tap RECONNECT to authorize again.');
-                    let freshAccounts;
+                    let freshAccounts: DerivAccount[];
                     try { freshAccounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token); }
                     catch (fetchError) {
                         if (!(fetchError instanceof Error) || !/401/.test(fetchError.message) || !auth.refresh_token) throw fetchError;
