@@ -56,6 +56,7 @@ export class DerivWSAccountsService {
     // Singleton instance for promise caching
     private static accountsFetchPromise: Promise<DerivAccount[]> | null = null;
     private static accountsFetchToken: string | null = null;
+    private static accountsFetchGeneration = 0;
     private static otpFetchPromises: Map<string, Promise<string>> = new Map();
 
     /**
@@ -73,6 +74,7 @@ export class DerivWSAccountsService {
     static clearCache(): void {
         this.accountsFetchPromise = null;
         this.accountsFetchToken = null;
+        this.accountsFetchGeneration += 1;
         this.otpFetchPromises.clear();
     }
 
@@ -140,8 +142,8 @@ export class DerivWSAccountsService {
         }
 
         // Create new fetch promise and cache it
-        let fetchPromise: Promise<DerivAccount[]>;
-        fetchPromise = (async () => {
+        const generation = ++this.accountsFetchGeneration;
+        const fetchPromise = (async () => {
             try {
                 const baseURL = this.getDerivWSBaseURL();
                 const OptionsDir = brandConfig.platform.derivws.directories.options;
@@ -168,13 +170,13 @@ export class DerivWSAccountsService {
                 }
 
                 // Persist only if this token still owns the current in-flight request.
-                if (this.accountsFetchPromise === fetchPromise) this.storeAccounts(accounts);
+                if (this.accountsFetchGeneration === generation) this.storeAccounts(accounts);
 
                 return accounts;
             } catch (error) {
                 console.error('[DerivWS] Error fetching accounts:', error);
                 // Clear the cached promise on error so retry is possible
-                if (this.accountsFetchPromise === fetchPromise) {
+                if (this.accountsFetchGeneration === generation) {
                     this.accountsFetchPromise = null;
                     this.accountsFetchToken = null;
                 }
@@ -183,7 +185,7 @@ export class DerivWSAccountsService {
                 // Clear the promise after completion (success or failure)
                 // This allows fresh fetches on subsequent calls
                 setTimeout(() => {
-                    if (this.accountsFetchPromise === fetchPromise) {
+                    if (this.accountsFetchGeneration === generation) {
                         this.accountsFetchPromise = null;
                         this.accountsFetchToken = null;
                     }
