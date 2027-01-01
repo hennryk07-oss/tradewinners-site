@@ -52,6 +52,9 @@ export default function DigitMatchDashboard() {
   const stakeRef = useRef(stake);
   const completedRef = useRef(0);
   const pipSizeRef = useRef<number | null>(null);
+  const takeProfitRef = useRef(takeProfit);
+  const stopLossRef = useRef(stopLoss);
+  const maxTradesRef = useRef(maxTrades);
   const connectingRef = useRef(false);
   const connectRef = useRef<() => Promise<void>>(async () => undefined);
   const stopSessionRef = useRef<(reason: string) => Promise<void>>(async () => undefined);
@@ -61,6 +64,9 @@ export default function DigitMatchDashboard() {
   openContractRef.current = openContract;
   marketRef.current = market;
   stakeRef.current = stake;
+  takeProfitRef.current = takeProfit;
+  stopLossRef.current = stopLoss;
+  maxTradesRef.current = maxTrades;
 
   const send = useCallback((payload: Record<string, unknown>) => {
     const ws = socket.current;
@@ -210,7 +216,7 @@ export default function DigitMatchDashboard() {
                     const result = await callApi('/api/digit-match/execute/demo', {
                       account_id: accountRef.current!.account_id, symbol: marketRef.current, contract_type: 'DIGITMATCH',
                       stake: Number(stakeRef.current), duration: 1, duration_unit: 't', barrier: best.digit,
-                      idempotency_key: id, signal_id: 'sig_' + id, max_trades_per_session: Number(maxTrades),
+                      idempotency_key: id, signal_id: 'sig_' + id, max_trades_per_session: Number(maxTradesRef.current),
                     });
                     const contractId = String(result.contract_id || '');
                     if (!contractId) throw new Error('The engine did not confirm a contract ID. Reconcile the Deriv account before retrying.');
@@ -238,10 +244,10 @@ export default function DigitMatchDashboard() {
               setHistory(current => [{ id, digit: Number(contract.barrier), pnl, status: String(contract.status || 'settled') }, ...current].slice(0, 20));
               setNet(current => current + pnl); sessionNet.current += pnl;
               if (pnl > 0) setWins(current => current + 1); else if (pnl < 0) setLosses(current => current + 1);
-              if (sessionNet.current >= Number(takeProfit)) void stopSession('Take-profit target reached.');
-              else if (sessionNet.current <= -Number(stopLoss)) void stopSession('Stop-loss limit reached.');
-              else if (completedRef.current + 1 >= Number(maxTrades)) void stopSession('Maximum trade count reached.');
               completedRef.current++;
+              if (sessionNet.current >= Number(takeProfitRef.current)) void stopSession('Take-profit target reached.');
+              else if (sessionNet.current <= -Number(stopLossRef.current)) void stopSession('Stop-loss limit reached.');
+              else if (completedRef.current >= Number(maxTradesRef.current)) void stopSession('Maximum trade count reached.');
               else setStatus('Contract settled by Deriv. Waiting for the next qualified digit.');
             }
           }
