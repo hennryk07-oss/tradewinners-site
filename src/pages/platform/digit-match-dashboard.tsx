@@ -36,6 +36,7 @@ export default function DigitMatchDashboard() {
   const [wins, setWins] = useState(0);
   const [losses, setLosses] = useState(0);
   const [openContract, setOpenContract] = useState<string | null>(null);
+  const [reconciliationRequired, setReconciliationRequired] = useState(false);
   const [digitMatchAvailable, setDigitMatchAvailable] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const authToken = useRef<string>('');
@@ -141,6 +142,10 @@ export default function DigitMatchDashboard() {
       ws.onopen = () => {
         if (socket.current !== ws) return;
         accountRef.current = selected; setAccount(selected); setCurrency(selected.currency); setConnected(true); setConnecting(false);
+        const reconciliationKey = 'seven7-digit-match:' + selected.account_id + ':reconcile';
+        const reconciliationPending = localStorage.getItem(reconciliationKey) === '1';
+        setReconciliationRequired(reconciliationPending);
+        if (reconciliationPending) setError('A previous execution result needs manual reconciliation in Deriv transaction history before trading can resume.');
         setStatus('Deriv Demo connected. Loading genuine market history and account balance.');
         send({ balance: 1, subscribe: 1, req_id: 2 });
         send({ ticks_history: market, count: 700, end: 'latest', style: 'ticks', subscribe: 1, req_id: 3 });
@@ -254,8 +259,11 @@ export default function DigitMatchDashboard() {
                     send({ proposal_open_contract: 1, contract_id: Number(contractId), subscribe: 1, req_id: 90 });
                     setStatus('Digit Match contract confirmed by the execution engine. Monitoring broker settlement.');
                   } catch (cause) {
+                    activeRef.current = false; setActive(false); setReconciliationRequired(true);
+                    try { if (accountRef.current) localStorage.setItem('seven7-digit-match:' + accountRef.current.account_id + ':reconcile', '1'); } catch { /* Keep the in-memory safety lock. */ }
+                    void stopSessionRef.current('Digit Match execution outcome needs reconciliation.');
                     setError(cause instanceof Error ? cause.message : 'Digit Match execution failed safely.');
-                    setStatus('No new trade until the previous execution result is reconciled.');
+                    setStatus('Automatic trading is halted. Check Deriv portfolio and transaction history before restarting.');
                   }
                 })();
               } else if (best && activeRef.current) {
@@ -316,6 +324,12 @@ export default function DigitMatchDashboard() {
 
   const start = async () => {
     if (!account || !connected) { setError('Connect a Deriv Demo account first.'); return; }
+    if (reconciliationRequired) {
+      const confirmed = window.confirm('SAFETY CHECK: Open Deriv portfolio and transaction history for this Demo account. Confirm there is no open, pending, or unconfirmed purchase. Clear the safety lock only after you have checked both.');
+      if (!confirmed) return;
+      try { localStorage.removeItem('seven7-digit-match:' + account.account_id + ':reconcile'); } catch { setError('Could not clear the reconciliation marker.'); return; }
+      setReconciliationRequired(false);
+    }
     if (!digitMatchAvailable) { setError('Deriv has not confirmed one-tick DIGITMATCH availability for this market.'); return; }
     const amount = Number(stake), target = Number(takeProfit), loss = Number(stopLoss), limit = Number(maxTrades);
     if (!Number.isFinite(amount) || amount <= 0 || amount > 1000 || (balance !== null && amount > balance) ||
@@ -360,6 +374,7 @@ export default function DigitMatchDashboard() {
         <button type='button' className='is-start' onClick={() => void start()} disabled={!connected || !digitMatchAvailable || active || connecting || Boolean(openContract)}>▶ START</button>
         <button type='button' className='is-stop' onClick={stop} disabled={!active}>■ STOP</button>
       </div>
+      {reconciliationRequired && <p role='alert' className='speed-bot-dashboard__error'>SAFETY LOCK · Verify Deriv open positions and transaction history before restarting.</p>}
       {error && <p role='alert' className='speed-bot-dashboard__error'>{error}</p>}
       <p className='speed-bot-dashboard__waiting'>{status}</p>
       <section className='speed-bot-dashboard__scanner'>
