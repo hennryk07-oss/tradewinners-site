@@ -240,15 +240,16 @@ export default function DigitMatchDashboard() {
               setCandidate(best ? { digit: best.digit, conservativeExpectedNet: best.conservativeExpectedNet, holdoutRate: best.holdoutRate, reason: best.reason } : null);
               let repeatedPredictionConfirmed = false;
               if (best) {
-                const previous = predictionLockRef.current;
-                if (previous && previous.digit === best.digit && sequence.current - previous.lastSequence >= 25) {
-                  previous.confirmations += 1;
-                  previous.lastSequence = sequence.current;
+                let predictionLock = predictionLockRef.current;
+                if (predictionLock && predictionLock.digit === best.digit && sequence.current - predictionLock.lastSequence >= 25) {
+                  predictionLock.confirmations += 1;
+                  predictionLock.lastSequence = sequence.current;
                 } else {
-                  predictionLockRef.current = { digit: best.digit, confirmations: 1, lastSequence: sequence.current };
+                  predictionLock = { digit: best.digit, confirmations: 1, lastSequence: sequence.current };
+                  predictionLockRef.current = predictionLock;
                   lockedDigitRef.current = null;
                 }
-                repeatedPredictionConfirmed = predictionLockRef.current.confirmations >= 2;
+                repeatedPredictionConfirmed = predictionLock.confirmations >= 2;
                 if (repeatedPredictionConfirmed) lockedDigitRef.current = best.digit;
               } else {
                 predictionLockRef.current = null;
