@@ -340,10 +340,10 @@ export default function DigitMatchDashboard() {
     }
     if (!digitMatchAvailable) { setError('Deriv has not confirmed one-tick DIGITMATCH availability for this market.'); return; }
     const amount = Number(stake), target = Number(takeProfit), loss = Number(stopLoss), limit = Number(maxTrades);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000 || (balance !== null && amount > balance) ||
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000 || balance === null || amount > balance ||
         !Number.isFinite(target) || target <= 0 || !Number.isFinite(loss) || loss <= 0 ||
         !Number.isInteger(limit) || limit < 1 || limit > 20) {
-      setError('Enter a valid stake within your balance, positive profit/loss limits, and a trade limit from 1 to 20.'); return;
+      setError('Wait for a synchronized Deriv balance, then enter a valid stake within that balance, positive profit/loss limits, and a trade limit from 1 to 20.'); return;
     }
     sessionNet.current = 0; completedRef.current = 0; predictionLockRef.current = null; lockedDigitRef.current = null; setNet(0); setWins(0); setLosses(0); setHistory([]); setCandidate(null); setError('');
     sessionStarted.current = false; activeRef.current = true; setActive(true);
