@@ -587,7 +587,7 @@ async function digitMatchPythonApi(request: Request, env: Env, url: URL): Promis
   if (accountType !== 'demo') return json({ error: 'Digit Match live-money execution is disabled during initial validation. No trade was submitted.' }, 403);
   const tokenHeader = request.headers.get('Authorization') || '';
   const accessToken = tokenHeader.startsWith('Bearer ') ? tokenHeader.slice(7).trim() : '';
-  if (accessToken.length < 8 || accessToken.length > 4096 || /\\s/.test(accessToken)) return json({ error: 'Reconnect Deriv before executing. No trade was submitted.' }, 401);
+  if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect Deriv before executing. No trade was submitted.' }, 401);
   const digit = Number(body.barrier);
   if (body.contract_type !== 'DIGITMATCH' || !Number.isInteger(digit) || digit < 0 || digit > 9 ||
       body.duration !== 1 || body.duration_unit !== 't' ||
