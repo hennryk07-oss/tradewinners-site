@@ -178,7 +178,8 @@ export default function DigitMatchDashboard() {
         }
         if (message.msg_type === 'tick' && message.tick) {
           const rawQuote = String(message.tick.quote);
-          const reportedPip = Number(message.tick.pip_size ?? pipSizeRef.current);
+          const pipCandidate = message.tick.pip_size ?? pipSizeRef.current;
+          const reportedPip = pipCandidate == null ? Number.NaN : Number(pipCandidate);
           const pip = Number.isInteger(reportedPip) && reportedPip >= 0 && reportedPip <= 10 ? reportedPip : (rawQuote.split('.')[1] || '').length;
           pipSizeRef.current = pip;
           try {
@@ -260,8 +261,8 @@ export default function DigitMatchDashboard() {
           }
         }
       };
-      ws.onerror = () => { if (socket.current === ws) { setConnected(false); setConnecting(false); setStatus('Deriv connection error. Trading paused.'); } };
-      ws.onclose = () => { if (socket.current === ws) { setConnected(false); setActive(false); setConnecting(false); setStatus('Deriv disconnected. Reconnect and reconcile before restarting.'); } };
+      ws.onerror = () => { if (socket.current === ws) { activeRef.current = false; setActive(false); setConnected(false); setConnecting(false); setStatus('Deriv connection error. Trading paused.'); } };
+      ws.onclose = () => { if (socket.current === ws) { activeRef.current = false; setConnected(false); setActive(false); setConnecting(false); setStatus('Deriv disconnected. Reconnect and reconcile before restarting.'); } };
     } catch (cause) {
       setConnecting(false); setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv Demo.');
     }
