@@ -51,8 +51,13 @@ export default function DigitMatchDashboard() {
   const marketRef = useRef(market);
   const stakeRef = useRef(stake);
   const completedRef = useRef(0);
+  const pipSizeRef = useRef<number | null>(null);
+  const connectingRef = useRef(false);
+  const connectRef = useRef<() => Promise<void>>(async () => undefined);
+  const stopSessionRef = useRef<(reason: string) => Promise<void>>(async () => undefined);
   activeRef.current = active;
   accountRef.current = account;
+  connectingRef.current = connecting;
   openContractRef.current = openContract;
   marketRef.current = market;
   stakeRef.current = stake;
@@ -78,12 +83,12 @@ export default function DigitMatchDashboard() {
     sessionStarted.current = false;
     scanning.current = false;
     try {
-      if (account) await callApi('/api/digit-match/session/demo/stop', { account_id: account.account_id });
+      if (accountRef.current) await callApi('/api/digit-match/session/demo/stop', { account_id: accountRef.current.account_id });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not stop the Python session.');
     }
     setStatus(reason + ' Existing contracts remain monitored until settlement.');
-  }, [account, callApi]);
+  }, [callApi]);
 
   const requestProposalBatch = useCallback((selectedAccount: DerivAccount) => {
     if (scanning.current || openContractRef.current || ticksRef.current.length < 500 || sequence.current - lastScanSequence.current < 25) return;
@@ -123,7 +128,7 @@ export default function DigitMatchDashboard() {
       socket.current = ws;
       ws.onopen = () => {
         if (socket.current !== ws) return;
-        setAccount(selected); setCurrency(selected.currency); setConnected(true); setConnecting(false);
+        accountRef.current = selected; setAccount(selected); setCurrency(selected.currency); setConnected(true); setConnecting(false);
         setStatus('Deriv Demo connected. Loading genuine market history and account balance.');
         send({ balance: 1, subscribe: 1, req_id: 2 });
         send({ ticks_history: market, count: 700, end: 'latest', style: 'ticks', subscribe: 1, req_id: 3 });
@@ -146,7 +151,9 @@ export default function DigitMatchDashboard() {
         if (message.msg_type === 'history' && message.history) {
           const prices: string[] = message.history.prices || [];
           const times: number[] = message.history.times || [];
-          const pip = Math.max(0, ...prices.map(value => (String(value).split('.')[1] || '').length));
+          const reportedPip = Number(message.pip_size ?? message.history.pip_size);
+          const pip = Number.isInteger(reportedPip) && reportedPip >= 0 && reportedPip <= 10 ? reportedPip : Math.max(0, ...prices.map(value => (String(value).split('.')[1] || '').length));
+          pipSizeRef.current = pip;
           const parsed = prices.map((value, i) => {
             const quote = Number(value);
             try { return { quote, epoch: Number(times[i]), digit: recognizeLastDigit(quote, pip) }; } catch { return null; }
@@ -157,7 +164,9 @@ export default function DigitMatchDashboard() {
         }
         if (message.msg_type === 'tick' && message.tick) {
           const rawQuote = String(message.tick.quote);
-          const pip = (rawQuote.split('.')[1] || '').length;
+          const reportedPip = Number(message.tick.pip_size ?? pipSizeRef.current);
+          const pip = Number.isInteger(reportedPip) && reportedPip >= 0 && reportedPip <= 10 ? reportedPip : (rawQuote.split('.')[1] || '').length;
+          pipSizeRef.current = pip;
           try {
             const next = { quote: Number(message.tick.quote), epoch: Number(message.tick.epoch), digit: recognizeLastDigit(Number(message.tick.quote), pip) };
             ticksRef.current = normalizeSniperTicks([...ticksRef.current, next], 700);
@@ -244,15 +253,17 @@ export default function DigitMatchDashboard() {
     }
   }, [connecting, market, send, active, account, requestProposalBatch, callApi, openContract, takeProfit, stopLoss, maxTrades, history.length, stopSession]);
 
+  connectRef.current = connect;
+  stopSessionRef.current = stopSession;
   useEffect(() => {
-    const restore = () => { if (!account && !connecting) void connect(); };
+    const restore = () => { if (!accountRef.current && !connectingRef.current) void connectRef.current(); };
     window.addEventListener('seven7-deriv-authorized', restore);
     return () => {
       window.removeEventListener('seven7-deriv-authorized', restore);
-      if (active) void stopSession('Dashboard closed.');
+      if (activeRef.current) void stopSessionRef.current('Dashboard closed.');
       const ws = socket.current; socket.current = null; ws?.close();
     };
-  }, [account, connecting, connect, active, stopSession]);
+  }, []);
 
   const start = async () => {
     if (!account || !connected) { setError('Connect a Deriv Demo account first.'); return; }
@@ -270,7 +281,7 @@ export default function DigitMatchDashboard() {
   const stop = () => { activeRef.current = false; setActive(false); void stopSession('Stopped by you.'); };
   const changeMarket = (value: string) => {
     if (activeRef.current || openContractRef.current) return;
-    setMarket(value); ticksRef.current = []; setTicks([]); setLatestDigit(null); setCandidate(null); sequence.current = 0;
+    setMarket(value); ticksRef.current = []; setTicks([]); setLatestDigit(null); setCandidate(null); sequence.current = 0; pipSizeRef.current = null;
     if (connected) {
       try { send({ forget_all: 'ticks' }); send({ ticks_history: value, count: 700, end: 'latest', style: 'ticks', subscribe: 1, req_id: 3 }); }
       catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not switch market.'); }
