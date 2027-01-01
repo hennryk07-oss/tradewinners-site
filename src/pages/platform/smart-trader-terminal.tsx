@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import {
     getAuthInfo,
     initiateLogin,
+    refreshAccessToken,
     SMART_TRADER_APP_ID,
     getSmartTraderRedirectUri,
 } from '@/external/deriv-core';
@@ -1117,10 +1118,14 @@ const SmartTrader = () => {
             // Owner-access status is optional UI state; it must not block Deriv reconnect.
             setOwnerAccess(false);
         }
-        const auth = getAuthInfo();
+        let auth = getAuthInfo();
         if (!auth?.access_token) return;
         setConnecting(true);
         try {
+            if (auth.expires_at && Date.now() >= auth.expires_at * 1000 - 30000) {
+                if (!auth.refresh_token) throw new Error('Deriv session expired. Reconnect your account to refresh authorization.');
+                auth = await refreshAccessToken(auth.refresh_token, SMART_TRADER_APP_ID);
+            }
             let saved = DerivWSAccountsService.getStoredAccounts() || [];
             saved = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
             setAccounts(saved);
@@ -1204,10 +1209,14 @@ const SmartTrader = () => {
         if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
         reconnectAttempts.current = 0;
         const chosen = accounts.find(item => item.account_id === id);
-        const auth = getAuthInfo();
+        let auth = getAuthInfo();
         if (!chosen || !auth?.access_token) return;
         stop('Account changed. Automation stopped.');
         try {
+            if (auth.expires_at && Date.now() >= auth.expires_at * 1000 - 30000) {
+                if (!auth.refresh_token) throw new Error('Deriv session expired. Reconnect your account to switch accounts.');
+                auth = await refreshAccessToken(auth.refresh_token, SMART_TRADER_APP_ID);
+            }
             localStorage.setItem('active_loginid', chosen.account_id);
             const url = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, chosen.account_id);
             connectSocket(url, chosen);
