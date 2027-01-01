@@ -52,7 +52,7 @@ const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/s
 const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platform/only-up-only-down-robot'));
 const RobotBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/robot-bot-dashboard'));
 
-const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-paired'));
+const DigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/digit-match-dashboard'));
 const ExpertTradingTerminal = lazyWithChunkRecovery(() => import('../pages/platform/expert-trading-terminal'));
 const SarahAIDashboard = lazyWithChunkRecovery(() => import('../pages/platform/sarah-ai-dashboard'));
 const Seven7Member = lazyWithChunkRecovery(() => import('../pages/platform/seven7-member'));
@@ -126,7 +126,8 @@ const router = createBrowserRouter(
             <Route path='only-up-only-down-robot' element={<BotDashboardFrame><OnlyUpOnlyDownRobot /></BotDashboardFrame>} />
             <Route path='robot-bot' element={<BotDashboardFrame><RobotBotDashboard /></BotDashboardFrame>} />
             <Route path='airplane-bot' element={<Navigate to='/' replace />} />
-            <Route path='sniper-digit-match' element={<BotDashboardFrame><SniperDigitMatch /></BotDashboardFrame>} />
+            <Route path='digit-match' element={<BotDashboardFrame><DigitMatch /></BotDashboardFrame>} />
+            <Route path='sniper-digit-match' element={<Navigate to='/digit-match' replace />} />
             <Route path='classic-bot' element={<Navigate to='/lite-bot' replace />} />
             <Route path='trading' element={<BotDashboardFrame><ExpertTradingTerminal /></BotDashboardFrame>} />
             <Route path='sarah-ai' element={<BotDashboardFrame><SarahAIDashboard /></BotDashboardFrame>} />
@@ -159,7 +160,7 @@ function App() {
             const allowedBotRoutes = new Set([
                 '/smart-trader', '/even-odd', '/diamond-even', '/bots/sniper-direct',
                 '/speed-bot', '/spin-bot', '/only-up-only-down-robot', '/robot-bot',
-                '/sniper-digit-match', '/trading', '/raise-fall', '/funds',
+                '/sniper-digit-match', '/digit-match', '/trading', '/raise-fall', '/funds',
                 '/quantum-ai', '/deriv-pattern-trader', '/xml-bot', '/lite-bot', '/classic-bot',
             ]);
             const requestedBotReturnTo = smartTraderAuthorizationPending
