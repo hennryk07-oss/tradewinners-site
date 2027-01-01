@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
+import { getAuthInfo, initiateLogin, refreshAccessToken, SMART_TRADER_APP_ID } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
 import {
@@ -9,7 +9,7 @@ import {
 import './sniper-digit-match.scss';
 import './smart-trader.scss';
 
-const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
+const APP_ID = SMART_TRADER_APP_ID;
 const money = (value: number, currency: string) => (value > 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
 type Candidate = { digit: number; conservativeExpectedNet: number | null; holdoutRate: number; reason: string };
 type HistoryItem = { id: string; digit: number; pnl: number; status: string };
