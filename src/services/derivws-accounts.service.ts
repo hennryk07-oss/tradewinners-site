@@ -55,6 +55,7 @@ export class DerivWSAccountsService {
     }
     // Singleton instance for promise caching
     private static accountsFetchPromise: Promise<DerivAccount[]> | null = null;
+    private static accountsFetchToken: string | null = null;
     private static otpFetchPromises: Map<string, Promise<string>> = new Map();
 
     /**
@@ -71,6 +72,7 @@ export class DerivWSAccountsService {
      */
     static clearCache(): void {
         this.accountsFetchPromise = null;
+        this.accountsFetchToken = null;
         this.otpFetchPromises.clear();
     }
 
@@ -133,12 +135,12 @@ export class DerivWSAccountsService {
      */
     static async fetchAccountsList(accessToken: string): Promise<DerivAccount[]> {
         // If there's already a fetch in progress, return that promise
-        if (this.accountsFetchPromise) {
+        if (this.accountsFetchPromise && this.accountsFetchToken === accessToken) {
             return this.accountsFetchPromise;
         }
 
         // Create new fetch promise and cache it
-        this.accountsFetchPromise = (async () => {
+        const fetchPromise = (async () => {
             try {
                 const baseURL = this.getDerivWSBaseURL();
                 const OptionsDir = brandConfig.platform.derivws.directories.options;
@@ -171,18 +173,26 @@ export class DerivWSAccountsService {
             } catch (error) {
                 console.error('[DerivWS] Error fetching accounts:', error);
                 // Clear the cached promise on error so retry is possible
-                this.accountsFetchPromise = null;
+                if (this.accountsFetchPromise === fetchPromise) {
+                    this.accountsFetchPromise = null;
+                    this.accountsFetchToken = null;
+                }
                 throw error;
             } finally {
                 // Clear the promise after completion (success or failure)
                 // This allows fresh fetches on subsequent calls
                 setTimeout(() => {
-                    this.accountsFetchPromise = null;
+                    if (this.accountsFetchPromise === fetchPromise) {
+                        this.accountsFetchPromise = null;
+                        this.accountsFetchToken = null;
+                    }
                 }, 100);
             }
         })();
 
-        return this.accountsFetchPromise;
+        this.accountsFetchPromise = fetchPromise;
+        this.accountsFetchToken = accessToken;
+        return fetchPromise;
     }
 
     /**
