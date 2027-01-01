@@ -562,6 +562,69 @@ async function robotBotExecutionApi(request: Request, env: Env, url: URL): Promi
  } catch { return json({ error: 'The private Python execution engine is temporarily unavailable.' }, 503); }
 }
 
+
+async function digitMatchPythonApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ const match = url.pathname.match(/^\/api\/digit-match\/(session\/(demo|real)\/(start|stop|emergency-stop|reset)|execute\/(demo|real))$/);
+ if (!match) return null;
+ if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required.' }, 401);
+ if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Digit Match execution engine is not configured. No trade was submitted.' }, 503);
+ const accountType = match[2] || match[4];
+ const action = match[3];
+ const body = await readJson(request, 12000);
+ if (!body || !validAccountId(body.account_id)) return json({ error: 'A valid Deriv account is required.' }, 400);
+ const verified = await verifyDerivAccount(request, String(body.account_id));
+ if (!verified || verified.account_type !== accountType) return json({ error: 'Selected Deriv account could not be verified for this account mode.' }, 401);
+ let path = '';
+ let payload: Record<string, unknown> = {};
+ if (action) {
+  if (accountType !== 'demo' && action !== 'stop' && action !== 'emergency-stop') return json({ error: 'Digit Match live-money execution is disabled during initial validation.' }, 403);
+  path = '/v1/sniper-digit-match/session/' + accountType + '/' + action;
+  payload = { account_id: verified.account_id };
+ } else {
+  if (accountType !== 'demo') return json({ error: 'Digit Match live-money execution is disabled during initial validation. No trade was submitted.' }, 403);
+  const tokenHeader = request.headers.get('Authorization') || '';
+  const accessToken = tokenHeader.startsWith('Bearer ') ? tokenHeader.slice(7).trim() : '';
+  if (accessToken.length < 8 || accessToken.length > 4096 || /\\s/.test(accessToken)) return json({ error: 'Reconnect Deriv before executing. No trade was submitted.' }, 401);
+  const digit = Number(body.barrier);
+  if (body.contract_type !== 'DIGITMATCH' || !Number.isInteger(digit) || digit < 0 || digit > 9 ||
+      body.duration !== 1 || body.duration_unit !== 't' ||
+      typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) ||
+      !Number.isFinite(Number(body.stake)) || Number(body.stake) <= 0 || Number(body.stake) > 1000 ||
+      typeof body.idempotency_key !== 'string' || !/^[A-Za-z0-9_-]{12,128}$/.test(body.idempotency_key) ||
+      typeof body.signal_id !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(body.signal_id)) {
+   return json({ error: 'Invalid one-tick Digit Match request. No trade was submitted.' }, 400);
+  }
+  path = '/v1/sniper-digit-match/execute/demo';
+  payload = {
+   access_token: accessToken, account_id: verified.account_id, symbol: body.symbol,
+   contract_type: 'DIGITMATCH', stake: Number(body.stake), duration: 1, duration_unit: 't',
+   barrier: digit, idempotency_key: body.idempotency_key, signal_id: body.signal_id,
+   max_concurrent: 1, max_trades_per_session: Math.max(1, Math.min(20, Number(body.max_trades_per_session) || 20)),
+   d1_trades_today: 0, d1_open_trades: 0, d1_realized_daily_loss: 0, d1_open_exposure: 0,
+  };
+ }
+ let upstreamUrl: URL;
+ try {
+  upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
+  if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python engine URL must use HTTPS.' }, 503);
+  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + path;
+  upstreamUrl.search = ''; upstreamUrl.hash = '';
+ } catch { return json({ error: 'Python engine URL is invalid.' }, 503); }
+ try {
+  const upstream = await fetch(upstreamUrl.toString(), {
+   method: 'POST',
+   headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY },
+   body: JSON.stringify(payload), signal: AbortSignal.timeout(60000),
+  });
+  const raw = await upstream.text();
+  if (raw.length > 30000) return json({ error: 'Digit Match engine response exceeded the allowed size.' }, 502);
+  return new Response(raw, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+ } catch { return json({ error: 'Digit Match Python engine is unavailable or its outcome is unknown. Reconcile the Demo account before retrying.' }, 503); }
+}
+
 async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/smart-trader/python-shadow') return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '600' } });
@@ -812,6 +875,8 @@ export default {
   if (aiBotPythonResponse) return aiBotPythonResponse;
   const pythonConnectionHealthResponse = await pythonConnectionHealthApi(request, env, url);
   if (pythonConnectionHealthResponse) return pythonConnectionHealthResponse;
+  const digitMatchResponse = await digitMatchPythonApi(request, env, url);
+  if (digitMatchResponse) return digitMatchResponse;
   const pythonExecutionResponse = await pythonRiskGatedExecutionApi(request, env, url);
   if (pythonExecutionResponse) return pythonExecutionResponse;
   const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
