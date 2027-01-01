@@ -79,6 +79,7 @@ export default function DigitMatchDashboard() {
   }, []);
 
   const stopSession = useCallback(async (reason: string) => {
+    activeRef.current = false;
     setActive(false);
     sessionStarted.current = false;
     scanning.current = false;
