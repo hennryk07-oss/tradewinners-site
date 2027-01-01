@@ -46,6 +46,8 @@ export default function DigitMatchDashboard() {
   const seenContracts = useRef(new Set<string>());
   const lastScanSequence = useRef(0);
   const sessionNet = useRef(0);
+  const predictionLockRef = useRef<{ digit: number; confirmations: number; lastSequence: number } | null>(null);
+  const lockedDigitRef = useRef<number | null>(null);
   const activeRef = useRef(false);
   const accountRef = useRef<DerivAccount | null>(null);
   const openContractRef = useRef<string | null>(null);
@@ -211,8 +213,24 @@ export default function DigitMatchDashboard() {
               });
               const best = analysis.selectedTargets[0];
               setCandidate(best ? { digit: best.digit, conservativeExpectedNet: best.conservativeExpectedNet, holdoutRate: best.holdoutRate, reason: best.reason } : null);
+              let repeatedPredictionConfirmed = false;
+              if (best) {
+                const previous = predictionLockRef.current;
+                if (previous && previous.digit === best.digit && sequence.current - previous.lastSequence >= 25) {
+                  previous.confirmations += 1;
+                  previous.lastSequence = sequence.current;
+                } else {
+                  predictionLockRef.current = { digit: best.digit, confirmations: 1, lastSequence: sequence.current };
+                  lockedDigitRef.current = null;
+                }
+                repeatedPredictionConfirmed = predictionLockRef.current.confirmations >= 2;
+                if (repeatedPredictionConfirmed) lockedDigitRef.current = best.digit;
+              } else {
+                predictionLockRef.current = null;
+                lockedDigitRef.current = null;
+              }
               scanning.current = false; proposalBatch.current = null;
-              if (best && activeRef.current && accountRef.current && !openContractRef.current) {
+              if (best && repeatedPredictionConfirmed && lockedDigitRef.current === best.digit && activeRef.current && accountRef.current && !openContractRef.current) {
                 void (async () => {
                   try {
                     if (!sessionStarted.current) {
@@ -236,6 +254,9 @@ export default function DigitMatchDashboard() {
                     setStatus('No new trade until the previous execution result is reconciled.');
                   }
                 })();
+              } else if (best && activeRef.current) {
+                const confirmations = predictionLockRef.current?.confirmations || 1;
+                setStatus('Digit ' + best.digit + ' prediction confirmed ' + confirmations + '/2 times. Waiting for the repeated signal before execution.');
               } else {
                 setStatus('No digit passed the independent holdout and live payout checks. Waiting for more genuine ticks.');
               }
@@ -289,7 +310,7 @@ export default function DigitMatchDashboard() {
         !Number.isInteger(limit) || limit < 1 || limit > 20) {
       setError('Enter a valid stake within your balance, positive profit/loss limits, and a trade limit from 1 to 20.'); return;
     }
-    sessionNet.current = 0; completedRef.current = 0; setNet(0); setWins(0); setLosses(0); setHistory([]); setCandidate(null); setError('');
+    sessionNet.current = 0; completedRef.current = 0; predictionLockRef.current = null; lockedDigitRef.current = null; setNet(0); setWins(0); setLosses(0); setHistory([]); setCandidate(null); setError('');
     sessionStarted.current = false; activeRef.current = true; setActive(true);
     setStatus('Digit Match is active. Building a 500-tick evidence window before requesting any purchase.');
   };
