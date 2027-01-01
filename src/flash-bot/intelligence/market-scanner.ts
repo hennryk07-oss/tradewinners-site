@@ -412,9 +412,9 @@ export class VolatilityMarketScanner {
   }
 
   private buildUpdate(): ScannerUpdate {
-    // All 13 indices are considered independently. A descriptive volatility regime never vetoes a candidate;
+    // All registered indices are considered independently. A descriptive volatility regime never vetoes a candidate;
     // candidate-conditioned holdout evidence, fresh ticks and Deriv contract support remain mandatory.
-    // Lite Bot uses exact live entry triggers 3 for Over 2 and 8 for Under 7; Smart Trader retains its independent 3–9 candidate selector.
+    // Lite Bot retains its exact Over 2 / Under 7 triggers; Smart Trader is hard-locked to one-tick DIGITOVER barrier 3.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
@@ -422,7 +422,7 @@ export class VolatilityMarketScanner {
         const selectedCandidate = this.barrier === 2 ? null : selectSmartTraderCandidate(item.evidence);
         const liteTriggerReady = this.barrier === 2 && item.lastDigit === 3 && item.evidence?.[3]?.validated === true;
         const smartTraderCandidateReady = this.barrier !== 2 && selectedCandidate !== null &&
-          item.backgroundLayers?.some(entry => entry.id === 9 && entry.status === 'READY') === true &&
+          item.backgroundLayers?.some(entry => entry.id === 7 && entry.status === 'READY') === true &&
           item.lastDigit === selectedCandidate.digit;
         return item.connection === 'SUBSCRIBED' && item.contractCheckComplete && item.contractSupported &&
           (liteTriggerReady || smartTraderCandidateReady) &&

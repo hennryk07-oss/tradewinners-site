@@ -22,7 +22,6 @@ import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner';
 import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
-import { evaluateSmartTraderLayers } from '@/flash-bot/intelligence/smart-trader-layered-engine';
 import { analyzeSniperTarget } from '@/flash-bot/intelligence/sniper-target-analysis';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import './smart-trader.scss';
@@ -431,14 +430,14 @@ const SmartTrader = () => {
                     ? 'Direct Under 7 entry trigger digit 8 confirmed · requesting a fresh Deriv quote'
                     : liteBotMode
                         ? 'Over 2 entry trigger digit 3 confirmed · requesting a fresh Deriv quote'
-                        : 'Candidate digit ' + latestTick.digit + ' (3–9) confirmed · requesting a fresh Deriv quote');
+                        : 'Over 3 signal confirmed · requesting a fresh Deriv quote');
             setSignal(recoveryContract
                 ? 'One-step recovery · live trigger digit 8 · validating Digit Under 7.'
                 : liteBotMode && selectedContractType === 'DIGITUNDER'
                     ? 'Live trigger digit 8 · validating direct Digit Under 7.'
                     : liteBotMode
                         ? 'Live trigger digit 3 · validating Digit Over 2.'
-                        : 'Candidate digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · validating Digit Over ' + selectedBarrier + '.');
+                        : 'Live Over 3 signal found on ' + opportunity.symbol + ' · validating the fixed one-tick contract.');
             requestProposalRef.current();
         });
         return () => {
@@ -771,7 +770,7 @@ const SmartTrader = () => {
                     const cursorStillGreen = Boolean(latestLiveSample && (speedBotMode
                         ? latestLiveSample.digit === 9 && latestLiveSample.epoch === speedTriggerEpoch.current
                         : frozenCandidateDigit !== null && latestLiveSample.digit === frozenCandidateDigit));
-                    // The selected 3–9 entry candidate is distinct from the configured expiry barrier. Fresh tick, exact proposal, trade-integrity,
+                    // The live trigger digit is only a signal timestamp check; the contract remains fixed to DIGITOVER barrier 3. Fresh tick, exact proposal, trade-integrity,
                     // account, idempotency and Python risk checks remain mandatory below.
                     const finalTickAge = latestLiveSample ? Date.now() / 1000 - latestLiveSample.epoch : Infinity;
                     const finalGreenStillFresh = Boolean(latestLiveSample && finalTickAge >= -2 && finalTickAge <= 2);
@@ -781,10 +780,10 @@ const SmartTrader = () => {
                         sniperReady.current = false;
                         setSignal(cursorStillGreen
                             ? 'Live candidate or clean tick history expired before purchase. Proposal discarded; waiting for the next entry.'
-                            : 'Cursor moved away from the selected 3–9 candidate before purchase. Proposal discarded; no trade submitted.');
+                            : 'Live signal changed before purchase. Proposal discarded; no trade submitted.');
                         setSniperStatus(cursorStillGreen
                             ? 'Candidate entry expired · waiting for a fresh qualifying tick.'
-                            : 'Candidate changed before purchase · waiting for a new qualified entry.');
+                            : 'Live signal changed before purchase · waiting for a new qualified entry.');
                         return;
                     }
                 }
@@ -797,7 +796,7 @@ const SmartTrader = () => {
                 }
                 // Live Digit Over entry is selected by the fixed strategy on a fresh tick.
                 // Deriv proposal freshness, exact-contract, account and Python risk gates remain mandatory.
-                setSignal((current.contractType === 'DIGITUNDER' ? 'Fresh Under 7 recovery trigger' : 'Fresh Over candidate') + ' and Deriv proposal validated · submitting to Python risk authorization');
+                setSignal((current.contractType === 'DIGITUNDER' ? 'Fresh Under 7 recovery trigger' : 'Fresh Over 3 signal') + ' and Deriv proposal validated · submitting to Python risk authorization');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (speedBotMode) {
@@ -858,49 +857,6 @@ const SmartTrader = () => {
                     'st_' + executionAccountType + '_' + selectedAccount.account_id + '_' + executionNonce;
                 const signalId = signalIdentity?.signalId ?? 'st_signal_' + executionNonce;
                 buyRequestStartedAt.current = Date.now();
-                // Run the layered evaluator as asynchronous, read-only observability.
-                // It has authorization NONE and MUST NOT gate, delay, or alter execution.
-                if (!speedBotMode && selectedAccount && frozenCandidateSignal && current.contractType === 'DIGITOVER') {
-                    const layeredSamples = samples.current.slice(-600).map(sample => ({
-                        quote: sample.quote, digit: sample.digit, epoch: sample.epoch,
-                    }));
-                    const layeredStake = Number(proposal.ask_price);
-                    const layeredPayout = Number(proposal.payout);
-                    const layeredSymbol = current.symbol;
-                    const layeredEpoch = frozenCandidateSignal.epoch;
-                    window.setTimeout(() => {
-                        try {
-                            const evaluation = evaluateSmartTraderLayers({
-                                symbol: layeredSymbol,
-                                samples: layeredSamples,
-                                nowEpochSeconds: Math.floor(Date.now() / 1000),
-                                stake: layeredStake,
-                                payout: layeredPayout,
-                                barrier: Number(current.barrier) as 2 | 3,
-                            });
-                            recordTradingEvent(
-                                'engine_status',
-                                `st-layered-${layeredSymbol}-${layeredEpoch}`,
-                                {
-                                    engine: 'smart-trader-layered-observer',
-                                    status: evaluation.status,
-                                    reason: evaluation.reason,
-                                    sample_count: layeredSamples.length,
-                                    market_regime: evaluation.marketRegime.regime,
-                                    observed_candidate: evaluation.entryCandidate,
-                                    contract_type: evaluation.contractType,
-                                    contract_barrier: evaluation.contractBarrier,
-                                    duration_ticks: evaluation.durationTicks,
-                                    authorization: evaluation.authorization,
-                                    execution_gate: false,
-                                    observed_at: new Date().toISOString(),
-                                },
-                            );
-                        } catch {
-                            // Observability failures must never affect the authorized execution path.
-                        }
-                    }, 0);
-                }
                 setSignal('Submitting through mandatory Python risk gate · no browser BUY fallback');
                 if (!speedBotMode) markAiActivity('risk-gate');
                 log('Python risk-gated execution requested. Direct browser BUY is disabled.');
@@ -1274,7 +1230,7 @@ const SmartTrader = () => {
         const amount = Number(stake);
         const target = Number(takeProfit);
         const lossLimit = Number(stopLoss);
-        const ticks = speedBotMode ? 1 : 2;
+        const ticks = 1; // Smart Trader and Lite Bot are fixed to one-tick contracts; Speed Bot remains one tick.
         const tradeLimit = Number(maxTrades);
         if (speedBotMode && (!Number.isInteger(tradeLimit) || tradeLimit < 1 || tradeLimit > 100)) {
             setError('Maximum trades must be a whole number from 1 to 100.');
