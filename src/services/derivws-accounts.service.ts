@@ -167,8 +167,8 @@ export class DerivWSAccountsService {
                     console.warn('[DerivWS] No accounts found in response');
                 }
 
-                // Persist the latest account list for future app/WebView launches
-                this.storeAccounts(accounts);
+                // Persist only if this token still owns the current in-flight request.
+                if (this.accountsFetchPromise === fetchPromise) this.storeAccounts(accounts);
 
                 return accounts;
             } catch (error) {
