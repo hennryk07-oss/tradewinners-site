@@ -4,12 +4,13 @@ import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-ac
 import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
 import {
   analyzeSniperTargets, buildDigitMatchProposalRequest, normalizeSniperTicks,
-  recognizeLastDigit, supportsOneTickDigitMatch, SNIPER_MARKETS, type DigitProposal, type SniperTick,
+  recognizeLastDigit, supportsOneTickDigitMatch, type DigitProposal, type SniperTick,
 } from '@/sniper-digit-match/engine';
 import './sniper-digit-match.scss';
 import './smart-trader.scss';
 
 const APP_ID = SMART_TRADER_APP_ID;
+const DIGIT_MATCH_MARKETS = ['R_10', 'R_25', 'R_50', 'R_75', 'R_100', '1HZ10V', '1HZ25V', '1HZ50V', '1HZ75V', '1HZ100V'] as const;
 const money = (value: number, currency: string) => (value > 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
 type Candidate = { digit: number; conservativeExpectedNet: number | null; holdoutRate: number; reason: string };
 type HistoryItem = { id: string; digit: number; pnl: number; status: string };
@@ -381,7 +382,7 @@ export default function DigitMatchDashboard() {
       </section>
       <section className='speed-bot-dashboard__settings'>
         <label>ACCOUNT MODE<select value='demo' disabled><option value='demo'>Demo · initial testing</option></select></label>
-        <label>VOLATILITY MARKET<select value={market} disabled={active || Boolean(openContract)} onChange={event => changeMarket(event.target.value)}>{SNIPER_MARKETS.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+        <label>VOLATILITY MARKET<select value={market} disabled={active || Boolean(openContract)} onChange={event => changeMarket(event.target.value)}>{DIGIT_MATCH_MARKETS.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
         <label>STAKE ({currency})<input type='number' min='0.35' step='0.01' value={stake} disabled={active} onChange={event => setStake(event.target.value)} /></label>
         <label>TAKE PROFIT ({currency})<input type='number' min='0.01' step='0.01' value={takeProfit} disabled={active} onChange={event => setTakeProfit(event.target.value)} /></label>
         <label>STOP LOSS ({currency})<input type='number' min='0.01' step='0.01' value={stopLoss} disabled={active} onChange={event => setStopLoss(event.target.value)} /></label>
