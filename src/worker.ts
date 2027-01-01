@@ -597,13 +597,50 @@ async function digitMatchPythonApi(request: Request, env: Env, url: URL): Promis
       typeof body.signal_id !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(body.signal_id)) {
    return json({ error: 'Invalid one-tick Digit Match request. No trade was submitted.' }, 400);
   }
+  const now = new Date();
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+  const dayEnd = new Date(Date.parse(dayStart) + 24 * 60 * 60 * 1000).toISOString();
+  let d1Risk: { trades_today: number; open_trades: number; realized_daily_loss: number };
+  try {
+   const journal = await env.TRADING_DB.prepare(
+    `SELECT
+       COALESCE(SUM(CASE WHEN t.opened_at >= ? AND t.opened_at < ? THEN 1 ELSE 0 END), 0) AS trades_today,
+       COALESCE(SUM(CASE WHEN t.status IN ('open','unknown') THEN 1 ELSE 0 END), 0) AS open_trades,
+       COALESCE(SUM(CASE WHEN t.settled_at >= ? AND t.settled_at < ? AND t.status IN ('won','lost','sold') AND t.profit < 0 THEN t.profit ELSE 0 END), 0) AS realized_daily_loss
+     FROM trade_executions t
+     INNER JOIN trading_accounts a ON a.account_id = t.account_id
+     WHERE t.account_id = ? AND a.account_type = ?`
+   ).bind(dayStart, dayEnd, dayStart, dayEnd, body.account_id, accountType)
+    .first<{ trades_today: number; open_trades: number; realized_daily_loss: number }>();
+   d1Risk = {
+    trades_today: Math.max(0, Math.min(100000, Number(journal?.trades_today) || 0)),
+    open_trades: Math.max(0, Math.min(100000, Number(journal?.open_trades) || 0)),
+    realized_daily_loss: Math.min(0, Number(journal?.realized_daily_loss) || 0),
+   };
+  } catch { return json({ error: 'The Demo trading journal could not be checked. No trade was submitted.' }, 503); }
+  try {
+   await env.TRADING_DB.prepare(
+    `INSERT INTO trading_accounts (account_id, account_type, currency)
+     VALUES (?, ?, ?)
+     ON CONFLICT(account_id) DO UPDATE SET account_type = excluded.account_type,
+      currency = excluded.currency, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+   ).bind(verified.account_id, verified.account_type, verified.currency).run();
+   await prepareExecutionIntent(env.TRADING_DB, {
+    idempotencyKey: String(body.idempotency_key), accountId: verified.account_id,
+    contractType: 'DIGITMATCH', symbol: String(body.symbol), stake: Number(body.stake),
+   });
+  } catch (error) {
+   if (error instanceof ExecutionIntentConflict) return json({ error: error.message + ' No trade was submitted.' }, 409);
+   return json({ error: 'The persistent execution journal could not be written. No trade was submitted.' }, 503);
+  }
   path = '/v1/sniper-digit-match/execute/demo';
   payload = {
    access_token: accessToken, account_id: verified.account_id, symbol: body.symbol,
    contract_type: 'DIGITMATCH', stake: Number(body.stake), duration: 1, duration_unit: 't',
    barrier: digit, idempotency_key: body.idempotency_key, signal_id: body.signal_id,
    max_concurrent: 1, max_trades_per_session: Math.max(1, Math.min(20, Number(body.max_trades_per_session) || 20)),
-   d1_trades_today: 0, d1_open_trades: 0, d1_realized_daily_loss: 0, d1_open_exposure: 0,
+   d1_trades_today: d1Risk.trades_today, d1_open_trades: d1Risk.open_trades,
+   d1_realized_daily_loss: d1Risk.realized_daily_loss, d1_open_exposure: 0,
   };
  }
  let upstreamUrl: URL;
@@ -620,9 +657,26 @@ async function digitMatchPythonApi(request: Request, env: Env, url: URL): Promis
    body: JSON.stringify(payload), signal: AbortSignal.timeout(60000),
   });
   const raw = await upstream.text();
-  if (raw.length > 30000) return json({ error: 'Digit Match engine response exceeded the allowed size.' }, 502);
+  if (action) {
+   if (raw.length > 30000) return json({ error: 'Digit Match session response exceeded the allowed size.' }, 502);
+   return new Response(raw, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+  }
+  let executionResult: Record<string, unknown> = {};
+  try { executionResult = JSON.parse(raw) as Record<string, unknown>; } catch { /* Keep the order outcome unknown; never infer failure from malformed JSON. */ }
+  const rawContractId = executionResult.contract_id;
+  const confirmedContractId = executionResult.order_submitted === true &&
+   (typeof rawContractId === 'string' || typeof rawContractId === 'number') ? rawContractId : null;
+  try {
+   await recordExecutionIntentOutcome(env.TRADING_DB, String(body.idempotency_key), { contractId: confirmedContractId });
+  } catch {
+   return json({ error: 'The engine returned a response, but the execution journal could not be updated. Reconcile the Deriv Demo account before retrying.' }, 502);
+  }
+  if (raw.length > 30000) return json({ error: 'Digit Match engine response exceeded the allowed size. Reconcile the account before retrying.' }, 502);
   return new Response(raw, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
- } catch { return json({ error: 'Digit Match Python engine is unavailable or its outcome is unknown. Reconcile the Demo account before retrying.' }, 503); }
+ } catch {
+  if (!action) { try { await recordExecutionIntentOutcome(env.TRADING_DB, String(body.idempotency_key), { uncertain: true }); } catch { /* Reconciliation is required if the journal is unavailable. */ } }
+  return json({ error: 'Digit Match Python engine is unavailable or its outcome is unknown. Reconcile the Demo account before retrying.' }, 503);
+ }
 }
 
 async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
