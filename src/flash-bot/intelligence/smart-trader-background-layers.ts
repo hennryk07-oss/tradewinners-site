@@ -21,7 +21,7 @@ export type SmartTraderLayerInput = {
   regime: MarketRegime;
   selectedDigit: number | null;
   contractType: 'DIGITOVER';
-  barrier: 3;
+  barrier: 2 | 3;
   durationTicks: number;
   riskAuthorized?: boolean;
   proposalValidated?: boolean;
