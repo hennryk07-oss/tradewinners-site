@@ -431,14 +431,14 @@ const SmartTrader = () => {
                     ? 'Direct Under 7 entry trigger digit 8 confirmed · requesting a fresh Deriv quote'
                     : liteBotMode
                         ? 'Over 2 entry trigger digit 3 confirmed · requesting a fresh Deriv quote'
-                        : 'Over 3 signal confirmed · requesting a fresh Deriv quote);
+                        : 'Over 3 signal confirmed · requesting a fresh Deriv quote');
             setSignal(recoveryContract
                 ? 'One-step recovery · live trigger digit 8 · validating Digit Under 7.'
                 : liteBotMode && selectedContractType === 'DIGITUNDER'
                     ? 'Live trigger digit 8 · validating direct Digit Under 7.'
                     : liteBotMode
                         ? 'Live trigger digit 3 · validating Digit Over 2.'
-                        : 'Candidate digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · validating Digit Over ' + selectedBarrier + '.');
+                        : 'Live Over 3 signal found on ' + opportunity.symbol + ' · validating the fixed one-tick contract.');
             requestProposalRef.current();
         });
         return () => {
@@ -797,7 +797,7 @@ const SmartTrader = () => {
                 }
                 // Live Digit Over entry is selected by the fixed strategy on a fresh tick.
                 // Deriv proposal freshness, exact-contract, account and Python risk gates remain mandatory.
-                setSignal((current.contractType === 'DIGITUNDER' ? 'Fresh Under 7 recovery trigger' : 'Fresh Over candidate') + ' and Deriv proposal validated · submitting to Python risk authorization');
+                setSignal((current.contractType === 'DIGITUNDER' ? 'Fresh Under 7 recovery trigger' : 'Fresh Over 3 signal') + ' and Deriv proposal validated · submitting to Python risk authorization');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (speedBotMode) {
