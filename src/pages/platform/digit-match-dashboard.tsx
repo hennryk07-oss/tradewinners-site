@@ -38,6 +38,7 @@ export default function DigitMatchDashboard() {
   const [openContract, setOpenContract] = useState<string | null>(null);
   const [reconciliationRequired, setReconciliationRequired] = useState(false);
   const [digitMatchAvailable, setDigitMatchAvailable] = useState(false);
+  const [portfolioReady, setPortfolioReady] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const authToken = useRef<string>('');
   const ticksRef = useRef<SniperTick[]>([]);
@@ -155,6 +156,7 @@ export default function DigitMatchDashboard() {
         if (reconciliationPending) setError('A previous execution result needs manual reconciliation in Deriv transaction history before trading can resume.');
         setStatus('Deriv Demo connected. Loading genuine market history and account balance.');
         send({ balance: 1, subscribe: 1, req_id: 2 });
+        send({ portfolio: 1, subscribe: 1, req_id: 5 });
         send({ ticks_history: market, count: 700, end: 'latest', style: 'ticks', subscribe: 1, req_id: 3 });
         send({ contracts_for: market, req_id: 4 });
       };
@@ -174,6 +176,12 @@ export default function DigitMatchDashboard() {
           const available = supportsOneTickDigitMatch(message.contracts_for.available || []);
           setDigitMatchAvailable(available);
           if (!available) setStatus('This market does not confirm one-tick DIGITMATCH availability. No trades will be sent.');
+        }
+        if (message.msg_type === 'portfolio' && message.portfolio) {
+          const openPositions = Array.isArray(message.portfolio.contracts) ? message.portfolio.contracts : [];
+          const clear = openPositions.length === 0;
+          setPortfolioReady(clear);
+          if (!clear && !openContractRef.current) setStatus('Deriv reports ' + openPositions.length + ' existing open contract(s). New entries are blocked until they settle.');
         }
         if (message.msg_type === 'balance' && message.balance) {
           setBalance(Number(message.balance.balance)); setCurrency(String(message.balance.currency || selected.currency));
@@ -338,6 +346,7 @@ export default function DigitMatchDashboard() {
       try { localStorage.removeItem('seven7-digit-match:' + account.account_id + ':reconcile'); } catch { setError('Could not clear the reconciliation marker.'); return; }
       setReconciliationRequired(false);
     }
+    if (!portfolioReady) { setError('Wait until Deriv confirms there are no open contracts on this account.'); return; }
     if (!digitMatchAvailable) { setError('Deriv has not confirmed one-tick DIGITMATCH availability for this market.'); return; }
     const amount = Number(stake), target = Number(takeProfit), loss = Number(stopLoss), limit = Number(maxTrades);
     if (!Number.isFinite(amount) || amount <= 0 || amount > 1000 || balance === null || amount > balance ||
@@ -379,7 +388,7 @@ export default function DigitMatchDashboard() {
         <label>MAXIMUM TRADES<input type='number' min='1' max='20' step='1' value={maxTrades} disabled={active} onChange={event => setMaxTrades(event.target.value)} /></label>
       </section>
       <div className='speed-bot-dashboard__actions'>
-        <button type='button' className='is-start' onClick={() => void start()} disabled={!connected || !digitMatchAvailable || active || connecting || Boolean(openContract)}>▶ START</button>
+        <button type='button' className='is-start' onClick={() => void start()} disabled={!connected || !portfolioReady || !digitMatchAvailable || active || connecting || Boolean(openContract)}>▶ START</button>
         <button type='button' className='is-stop' onClick={stop} disabled={!active}>■ STOP</button>
       </div>
       {reconciliationRequired && <p role='alert' className='speed-bot-dashboard__error'>SAFETY LOCK · Verify Deriv open positions and transaction history before restarting.</p>}
@@ -388,7 +397,7 @@ export default function DigitMatchDashboard() {
       <section className='speed-bot-dashboard__scanner'>
         <small>LIVE DIGIT INTELLIGENCE</small>
         <h2>{active ? 'ANALYSING 0–9 DIGITS' : 'STANDBY'}</h2>
-        <p>{ticks.length} genuine Deriv ticks collected · latest digit <strong>{latestDigit ?? '—'}</strong></p>
+        <p>{ticks.length} genuine Deriv ticks collected · latest digit <strong>{latestDigit ?? '—'}</strong> · portfolio {portfolioReady ? 'clear' : 'checking / open position'}</p>
         <span>ONE-TICK DIGITMATCH · ONE QUALIFIED TARGET AT A TIME</span>
       </section>
       <section className='speed-bot-dashboard__execution'>
