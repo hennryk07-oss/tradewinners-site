@@ -309,7 +309,7 @@ export default function DigitMatchDashboard() {
                 profit: pnl, status: tradeStatus, openedAt: meta.openedAt, settledAt: new Date().toISOString(),
               });
               activeTradeMetaRef.current = null;
-              setHistory(current => [{ id, digit: Number(contract.barrier), pnl, status: String(contract.status || 'settled') }, ...current].slice(0, 20));
+              setHistory(current => [{ id, digit: meta?.digit ?? Number(contract.barrier), pnl, status: String(contract.status || 'settled') }, ...current].slice(0, 20));
               setNet(current => current + pnl); sessionNet.current += pnl;
               if (pnl > 0) setWins(current => current + 1); else if (pnl < 0) setLosses(current => current + 1);
               completedRef.current++;
