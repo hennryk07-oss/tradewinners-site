@@ -45,6 +45,17 @@ export default function DigitMatchDashboard() {
   const seenContracts = useRef(new Set<string>());
   const lastScanSequence = useRef(0);
   const sessionNet = useRef(0);
+  const activeRef = useRef(false);
+  const accountRef = useRef<DerivAccount | null>(null);
+  const openContractRef = useRef<string | null>(null);
+  const marketRef = useRef(market);
+  const stakeRef = useRef(stake);
+  const completedRef = useRef(0);
+  activeRef.current = active;
+  accountRef.current = account;
+  openContractRef.current = openContract;
+  marketRef.current = market;
+  stakeRef.current = stake;
 
   const send = useCallback((payload: Record<string, unknown>) => {
     const ws = socket.current;
@@ -75,7 +86,7 @@ export default function DigitMatchDashboard() {
   }, [account, callApi]);
 
   const requestProposalBatch = useCallback((selectedAccount: DerivAccount) => {
-    if (scanning.current || openContract || ticksRef.current.length < 500 || sequence.current - lastScanSequence.current < 25) return;
+    if (scanning.current || openContractRef.current || ticksRef.current.length < 500 || sequence.current - lastScanSequence.current < 25) return;
     scanning.current = true;
     lastScanSequence.current = sequence.current;
     const batch = { pending: 10, byDigit: {} as Partial<Record<number, DigitProposal>>, requestDigits: new Map<number, number>() };
@@ -83,7 +94,7 @@ export default function DigitMatchDashboard() {
     for (let digit = 0; digit <= 9; digit++) {
       const reqId = 7000 + digit;
       batch.requestDigits.set(reqId, digit);
-      send({ ...buildDigitMatchProposalRequest({ symbol: market, stake: Number(stake), currency: selectedAccount.currency, digit: digit as 0|1|2|3|4|5|6|7|8|9 }), req_id: reqId });
+      send({ ...buildDigitMatchProposalRequest({ symbol: marketRef.current, stake: Number(stakeRef.current), currency: selectedAccount.currency, digit: digit as 0|1|2|3|4|5|6|7|8|9 }), req_id: reqId });
     }
     setStatus('Evaluating all ten digits against fresh one-tick Deriv payouts.');
   }, [market, stake, openContract, send]);
@@ -152,7 +163,7 @@ export default function DigitMatchDashboard() {
             ticksRef.current = normalizeSniperTicks([...ticksRef.current, next], 700);
             sequence.current++;
             setTicks(ticksRef.current); setLatestDigit(next.digit);
-            if (active && account) requestProposalBatch(account);
+            if (activeRef.current && accountRef.current) requestProposalBatch(accountRef.current);
           } catch { /* Invalid quotes are ignored; only broker ticks enter the analysis window. */ }
         }
         if (message.msg_type === 'proposal' && message.proposal) {
@@ -172,28 +183,28 @@ export default function DigitMatchDashboard() {
               const analysis = analyzeSniperTargets({
                 ticks: ticksRef.current, proposals: batch.byDigit, mode: 'single',
                 minimumSamples: 500, maximumSamples: 700, maximumTargets: 1,
-                symbol: market, stake: Number(stake), nowEpoch: Math.floor(Date.now() / 1000),
+                symbol: marketRef.current, stake: Number(stakeRef.current), nowEpoch: Math.floor(Date.now() / 1000),
               });
               const best = analysis.selectedTargets[0];
               setCandidate(best ? { digit: best.digit, conservativeExpectedNet: best.conservativeExpectedNet, holdoutRate: best.holdoutRate, reason: best.reason } : null);
               scanning.current = false; proposalBatch.current = null;
-              if (best && active && account && !openContract) {
+              if (best && activeRef.current && accountRef.current && !openContractRef.current) {
                 void (async () => {
                   try {
                     if (!sessionStarted.current) {
-                      await callApi('/api/digit-match/session/demo/start', { account_id: account.account_id });
+                      await callApi('/api/digit-match/session/demo/start', { account_id: accountRef.current!.account_id });
                       sessionStarted.current = true;
                     }
-                    const id = 'dm_' + account.account_id + '_' + Date.now() + '_' + best.digit;
+                    const id = 'dm_' + accountRef.current!.account_id + '_' + Date.now() + '_' + best.digit;
                     setStatus('Qualified digit ' + best.digit + ' found. Submitting one risk-gated Demo contract.');
                     const result = await callApi('/api/digit-match/execute/demo', {
-                      account_id: account.account_id, symbol: market, contract_type: 'DIGITMATCH',
-                      stake: Number(stake), duration: 1, duration_unit: 't', barrier: best.digit,
+                      account_id: accountRef.current!.account_id, symbol: marketRef.current, contract_type: 'DIGITMATCH',
+                      stake: Number(stakeRef.current), duration: 1, duration_unit: 't', barrier: best.digit,
                       idempotency_key: id, signal_id: 'sig_' + id, max_trades_per_session: Number(maxTrades),
                     });
                     const contractId = String(result.contract_id || '');
                     if (!contractId) throw new Error('The engine did not confirm a contract ID. Reconcile the Deriv account before retrying.');
-                    seenContracts.current.add(contractId); setOpenContract(contractId);
+                    seenContracts.current.add(contractId); openContractRef.current = contractId; setOpenContract(contractId);
                     send({ proposal_open_contract: 1, contract_id: Number(contractId), subscribe: 1, req_id: 90 });
                     setStatus('Digit Match contract confirmed by the execution engine. Monitoring broker settlement.');
                   } catch (cause) {
@@ -212,14 +223,15 @@ export default function DigitMatchDashboard() {
           if (contract.is_sold || contract.status === 'won' || contract.status === 'lost') {
             const id = String(contract.contract_id);
             if (seenContracts.current.has(id)) {
-              seenContracts.current.delete(id); setOpenContract(null);
+              seenContracts.current.delete(id); openContractRef.current = null; setOpenContract(null);
               const pnl = Number(contract.profit || 0);
               setHistory(current => [{ id, digit: Number(contract.barrier), pnl, status: String(contract.status || 'settled') }, ...current].slice(0, 20));
               setNet(current => current + pnl); sessionNet.current += pnl;
               if (pnl > 0) setWins(current => current + 1); else if (pnl < 0) setLosses(current => current + 1);
               if (sessionNet.current >= Number(takeProfit)) void stopSession('Take-profit target reached.');
               else if (sessionNet.current <= -Number(stopLoss)) void stopSession('Stop-loss limit reached.');
-              else if (history.length + 1 >= Number(maxTrades)) void stopSession('Maximum trade count reached.');
+              else if (completedRef.current + 1 >= Number(maxTrades)) void stopSession('Maximum trade count reached.');
+              completedRef.current++;
               else setStatus('Contract settled by Deriv. Waiting for the next qualified digit.');
             }
           }
@@ -250,14 +262,14 @@ export default function DigitMatchDashboard() {
         !Number.isInteger(limit) || limit < 1 || limit > 20) {
       setError('Enter a valid stake within your balance, positive profit/loss limits, and a trade limit from 1 to 20.'); return;
     }
-    sessionNet.current = 0; setNet(0); setWins(0); setLosses(0); setHistory([]); setCandidate(null); setError('');
-    sessionStarted.current = false; setActive(true);
+    sessionNet.current = 0; completedRef.current = 0; setNet(0); setWins(0); setLosses(0); setHistory([]); setCandidate(null); setError('');
+    sessionStarted.current = false; activeRef.current = true; setActive(true);
     setStatus('Digit Match is active. Building a 500-tick evidence window before requesting any purchase.');
   };
 
-  const stop = () => { setActive(false); void stopSession('Stopped by you.'); };
+  const stop = () => { activeRef.current = false; setActive(false); void stopSession('Stopped by you.'); };
   const changeMarket = (value: string) => {
-    if (active || openContract) return;
+    if (activeRef.current || openContractRef.current) return;
     setMarket(value); ticksRef.current = []; setTicks([]); setLatestDigit(null); setCandidate(null); sequence.current = 0;
     if (connected) {
       try { send({ forget_all: 'ticks' }); send({ ticks_history: value, count: 700, end: 'latest', style: 'ticks', subscribe: 1, req_id: 3 }); }
