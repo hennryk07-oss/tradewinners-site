@@ -8,7 +8,7 @@ type Bot = { title: string; eyebrow: string; description: string; href: string; 
 const bots: Bot[] = [
  { title:'Smart Trader', eyebrow:'INTELLIGENT TRADING WORKSPACE', description:'Open the Smart Trader workspace to view its existing interface and settings.', href:'/smart-trader', guidePath:'/learn/smart-trader.html', accent:'mint', symbol:'S', tier:'VIP', botKey:'smart-trader', priceUsd:30, features:[] },
  { title:'Lite Bot', eyebrow:'LIVE DERIV · OVER 2 / UNDER 7', description:'One-tick Digit Over 2 with the existing one-tick Under 7 recovery after a confirmed Over 2 loss.', href:'/lite-bot', guidePath:'/learn/lite-bot.html', accent:'mint', symbol:'L', tier:'FREE', priceUsd:null, features:['Digit Over 2 · one tick','After a confirmed loss: Under 7 · one tick','Then return to Over 2'] },
- { title:'Digit Match', eyebrow:'LIVE DERIV · DIGIT MATCH 0–9', description:'A dedicated one-tick Digit Match workspace that evaluates all ten digits and waits for a verified, payout-aware signal.', href:'/sniper-digit-match', guidePath:'/learn/sniper-digit-match.html', accent:'blue', symbol:'M', tier:'FREE', priceUsd:null, features:['Analyse digits 0–9','Select one qualified target digit','One-tick DIGITMATCH · no forced entries'] },
+ { title:'Digit Match', eyebrow:'LIVE DERIV · DIGIT MATCH 0–9', description:'A dedicated one-tick Digit Match workspace that evaluates all ten digits and waits for a verified, payout-aware signal.', href:'/digit-match', guidePath:'/learn/sniper-digit-match.html', accent:'blue', symbol:'M', tier:'FREE', priceUsd:null, features:['Analyse digits 0–9','Select one qualified target digit','One-tick DIGITMATCH · no forced entries'] },
 ];
 
 const androidApkByBotKey: Record<string, string> = {
