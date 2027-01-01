@@ -140,7 +140,8 @@ export class DerivWSAccountsService {
         }
 
         // Create new fetch promise and cache it
-        const fetchPromise = (async () => {
+        let fetchPromise: Promise<DerivAccount[]>;
+        fetchPromise = (async () => {
             try {
                 const baseURL = this.getDerivWSBaseURL();
                 const OptionsDir = brandConfig.platform.derivws.directories.options;
