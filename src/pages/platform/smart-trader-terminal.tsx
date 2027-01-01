@@ -431,7 +431,7 @@ const SmartTrader = () => {
                     ? 'Direct Under 7 entry trigger digit 8 confirmed · requesting a fresh Deriv quote'
                     : liteBotMode
                         ? 'Over 2 entry trigger digit 3 confirmed · requesting a fresh Deriv quote'
-                        : 'Candidate digit ' + latestTick.digit + ' (3–9) confirmed · requesting a fresh Deriv quote');
+                        : 'Over 3 signal confirmed · requesting a fresh Deriv quote);
             setSignal(recoveryContract
                 ? 'One-step recovery · live trigger digit 8 · validating Digit Under 7.'
                 : liteBotMode && selectedContractType === 'DIGITUNDER'
@@ -771,7 +771,7 @@ const SmartTrader = () => {
                     const cursorStillGreen = Boolean(latestLiveSample && (speedBotMode
                         ? latestLiveSample.digit === 9 && latestLiveSample.epoch === speedTriggerEpoch.current
                         : frozenCandidateDigit !== null && latestLiveSample.digit === frozenCandidateDigit));
-                    // The selected 3–9 entry candidate is distinct from the configured expiry barrier. Fresh tick, exact proposal, trade-integrity,
+                    // The live trigger digit is only a signal timestamp check; the contract remains fixed to DIGITOVER barrier 3. Fresh tick, exact proposal, trade-integrity,
                     // account, idempotency and Python risk checks remain mandatory below.
                     const finalTickAge = latestLiveSample ? Date.now() / 1000 - latestLiveSample.epoch : Infinity;
                     const finalGreenStillFresh = Boolean(latestLiveSample && finalTickAge >= -2 && finalTickAge <= 2);
@@ -781,10 +781,10 @@ const SmartTrader = () => {
                         sniperReady.current = false;
                         setSignal(cursorStillGreen
                             ? 'Live candidate or clean tick history expired before purchase. Proposal discarded; waiting for the next entry.'
-                            : 'Cursor moved away from the selected 3–9 candidate before purchase. Proposal discarded; no trade submitted.');
+                            : 'Live signal changed before purchase. Proposal discarded; no trade submitted.');
                         setSniperStatus(cursorStillGreen
                             ? 'Candidate entry expired · waiting for a fresh qualifying tick.'
-                            : 'Candidate changed before purchase · waiting for a new qualified entry.');
+                            : 'Live signal changed before purchase · waiting for a new qualified entry.');
                         return;
                     }
                 }
@@ -1274,7 +1274,7 @@ const SmartTrader = () => {
         const amount = Number(stake);
         const target = Number(takeProfit);
         const lossLimit = Number(stopLoss);
-        const ticks = speedBotMode ? 1 : 2;
+        const ticks = 1; // Smart Trader and Lite Bot are fixed to one-tick contracts; Speed Bot remains one tick.
         const tradeLimit = Number(maxTrades);
         if (speedBotMode && (!Number.isInteger(tradeLimit) || tradeLimit < 1 || tradeLimit > 100)) {
             setError('Maximum trades must be a whole number from 1 to 100.');
