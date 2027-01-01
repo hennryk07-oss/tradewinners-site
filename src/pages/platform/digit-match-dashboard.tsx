@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
+import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
 import {
   analyzeSniperTargets, buildDigitMatchProposalRequest, normalizeSniperTicks,
   recognizeLastDigit, supportsOneTickDigitMatch, SNIPER_MARKETS, type DigitProposal, type SniperTick,
@@ -47,6 +48,7 @@ export default function DigitMatchDashboard() {
   const lastScanSequence = useRef(0);
   const sessionNet = useRef(0);
   const predictionLockRef = useRef<{ digit: number; confirmations: number; lastSequence: number } | null>(null);
+  const activeTradeMetaRef = useRef<{ digit: number; stake: number; payout: number; openedAt: string; symbol: string } | null>(null);
   const lockedDigitRef = useRef<number | null>(null);
   const activeRef = useRef(false);
   const accountRef = useRef<DerivAccount | null>(null);
@@ -238,6 +240,8 @@ export default function DigitMatchDashboard() {
                       sessionStarted.current = true;
                     }
                     const id = 'dm_' + accountRef.current!.account_id + '_' + Date.now() + '_' + best.digit;
+                    const selectedProposal = batch.byDigit[best.digit];
+                    activeTradeMetaRef.current = { digit: best.digit, stake: Number(stakeRef.current), payout: Number(selectedProposal?.payout || 0), openedAt: new Date().toISOString(), symbol: marketRef.current };
                     setStatus('Qualified digit ' + best.digit + ' found. Submitting one risk-gated Demo contract.');
                     const result = await callApi('/api/digit-match/execute/demo', {
                       account_id: accountRef.current!.account_id, symbol: marketRef.current, contract_type: 'DIGITMATCH',
@@ -270,6 +274,15 @@ export default function DigitMatchDashboard() {
             if (seenContracts.current.has(id)) {
               seenContracts.current.delete(id); openContractRef.current = null; setOpenContract(null);
               const pnl = Number(contract.profit || 0);
+              const meta = activeTradeMetaRef.current;
+              const tradeStatus = ['won', 'lost', 'sold'].includes(String(contract.status)) ? String(contract.status) as 'won' | 'lost' | 'sold' : pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'sold';
+              if (meta && accountRef.current) void recordSettledDerivTrade({
+                accessToken: authToken.current, accountId: accountRef.current.account_id, accountType: 'demo',
+                strategyId: 'sniper-digit-match', contractId: id, contractType: 'DIGITMATCH', symbol: meta.symbol,
+                stake: Number(contract.buy_price || meta.stake), payout: Number(contract.payout || meta.payout),
+                profit: pnl, status: tradeStatus, openedAt: meta.openedAt, settledAt: new Date().toISOString(),
+              });
+              activeTradeMetaRef.current = null;
               setHistory(current => [{ id, digit: Number(contract.barrier), pnl, status: String(contract.status || 'settled') }, ...current].slice(0, 20));
               setNet(current => current + pnl); sessionNet.current += pnl;
               if (pnl > 0) setWins(current => current + 1); else if (pnl < 0) setLosses(current => current + 1);
