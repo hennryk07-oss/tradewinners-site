@@ -262,7 +262,7 @@ export default function DigitMatchDashboard() {
         }
       };
       ws.onerror = () => { if (socket.current === ws) { activeRef.current = false; setActive(false); setConnected(false); setConnecting(false); setStatus('Deriv connection error. Trading paused.'); } };
-      ws.onclose = () => { if (socket.current === ws) { activeRef.current = false; setConnected(false); setActive(false); setConnecting(false); setStatus('Deriv disconnected. Reconnect and reconcile before restarting.'); } };
+      ws.onclose = () => { if (socket.current === ws) { activeRef.current = false; setConnected(false); setActive(false); setConnecting(false); void stopSessionRef.current('Deriv disconnected.'); setStatus('Deriv disconnected. Reconnect and reconcile before restarting.'); } };
     } catch (cause) {
       setConnecting(false); setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv Demo.');
     }
