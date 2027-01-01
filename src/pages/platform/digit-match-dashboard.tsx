@@ -214,7 +214,7 @@ export default function DigitMatchDashboard() {
             const proposal = message.proposal;
             batch.byDigit[digit] = {
               id: String(proposal.id), contract_type: String(proposal.contract_type),
-              underlying_symbol: String(proposal.underlying), barrier: String(proposal.barrier),
+              underlying_symbol: String(proposal.underlying ?? message.echo_req?.underlying_symbol ?? marketRef.current), barrier: String(proposal.barrier ?? message.echo_req?.barrier),
               ask_price: Number(proposal.ask_price), payout: Number(proposal.payout),
               spot_time: Number(proposal.spot_time), valid_to: proposal.valid_to == null ? null : Number(proposal.valid_to),
             };
@@ -311,7 +311,7 @@ export default function DigitMatchDashboard() {
         }
       };
       ws.onerror = () => { if (socket.current === ws) { activeRef.current = false; setActive(false); setConnected(false); setConnecting(false); setStatus('Deriv connection error. Trading paused.'); } };
-      ws.onclose = () => { if (socket.current === ws) { activeRef.current = false; setConnected(false); setActive(false); setConnecting(false); void stopSessionRef.current('Deriv disconnected.'); setStatus('Deriv disconnected. Reconnect and reconcile before restarting.'); } };
+      ws.onclose = () => { if (socket.current === ws) { activeRef.current = false; setConnected(false); setActive(false); setConnecting(false); if (openContractRef.current && accountRef.current) { setReconciliationRequired(true); try { localStorage.setItem('seven7-digit-match:' + accountRef.current.account_id + ':reconcile', '1'); } catch { /* Keep the in-memory safety lock. */ } } void stopSessionRef.current('Deriv disconnected.'); setStatus('Deriv disconnected. Reconnect and reconcile before restarting.'); } };
     } catch (cause) {
       setConnecting(false); setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv Demo.');
     }
